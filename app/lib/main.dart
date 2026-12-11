@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/encrypted_db.dart' show DatabaseLockedException;
 import 'data/providers.dart';
+import 'sync/sync_providers.dart';
 import 'ui/calendar_screen.dart';
 import 'ui/history_screen.dart';
 import 'ui/lock.dart';
@@ -93,7 +94,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         (_, plans) => ref.read(reminderServiceProvider).apply(plans),
         fireImmediately: true);
     // Dates move on while the app sits in the background.
-    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(todayProvider));
+    _lifecycle = AppLifecycleListener(onResume: () {
+      ref.invalidate(todayProvider);
+      ref.read(syncControllerProvider.notifier).syncNow();
+    });
+    // Starts background sync if it is switched on (does nothing otherwise).
+    ref.read(syncControllerProvider);
   }
 
   late final AppLifecycleListener _lifecycle;

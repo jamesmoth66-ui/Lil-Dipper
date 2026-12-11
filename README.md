@@ -14,6 +14,7 @@ Cycle-tracking app project. It starts with reconnaissance of the Flo app (flo.he
 | [UI_DESIGN_SYSTEM.md](UI_DESIGN_SYSTEM.md) | Design system and the living-willow proposal (`docs/design/img/`) |
 | [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) | Plan and history |
 | [DISTRIBUTION.md](DISTRIBUTION.md) · [TESTING.md](TESTING.md) | Releasing and testing |
+| [`supabase/`](supabase/README.md) | Sync server schema and owner setup steps |
 | `MACHINE_SETUP.md` | How to set up any machine to work on this project |
 | `.local/` | Git-ignored working area: target binaries, Ghidra projects, raw evidence |
 

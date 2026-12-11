@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.0+3: M6 Encrypted sync (same branch)
+
+- **Sync engine** (`lib/sync/`):
+  - Pulls by server sequence, merges by HLC (newest wins) and pushes the outbox in batches.
+  - Resumable after interruption.
+  - Notes edited on two devices keep both texts.
+- **End-to-end encryption:**
+  - Records are padded to 256-byte buckets and sealed with XChaCha20-Poly1305 under the account data key.
+  - The AAD binds the user, record id, key id and HLC.
+  - Record ids are HMACs, so the server sees no categories, dates, values, notes or settings.
+- **Accounts:**
+  - Invite-only email-code sign-in.
+  - The first device creates keys and a recovery code that the user must confirm.
+  - New devices pair after comparing a 6-digit code.
+  - Recovery works with the code alone.
+  - Revoking a device rotates the data key, re-encrypts every record and kills that device's session.
+  - Leaving keeps local data; "Delete synced data" removes everything on the server.
+- **Server:**
+  - `supabase/migrations/20261211000000_sync.sql`: RLS on every table and conditional upserts in `push_records`.
+  - Pushes for each user are serialised, so paging by `seq` never skips a row.
+  - Revoked sessions are refused.
+  - Owner setup steps are in `supabase/README.md`.
+- **App:**
+  - Settings → Sync across devices.
+  - Background sync on start, on resume, 4 s after changes and every 5 minutes.
+  - Builds without `SUPABASE_URL` show that sync isn't set up.
+- **Tests:** 102 in total (+24), including a three-device convergence fuzz test.
+
 ## 0.2.0+2: M5 Foundation (branch `m5/audit-architecture-design`)
 
 - **Encryption at rest:**

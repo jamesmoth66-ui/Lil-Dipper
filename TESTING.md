@@ -34,6 +34,11 @@ flutter run -t lib/preview_main.dart --dart-define=LD_PHASE=luteal
 | `migration_test.dart` | A real v1 database (raw SQL) upgrades to v2: ranges become days, churned duplicates collapse, notes kept, old table preserved; later edits get newer HLCs and reuse rows |
 | `hlc_test.dart` | Text order matches clock order; monotonic under stalled or backwards wall time; receive; future-skew clamp; tie-break; 500-step two-device fuzz |
 | `lockout_test.dart` | Escalating delays; failure count persists in the database and resets |
+| `sync_crypto_test.dart` | Sealed boxes (wrong key or tamper rejected); key pairs from seed; keyring encoding and rotation; recovery code format, normalisation and wrong code; HMAC record ids (stable across rotation, unlinkable across accounts); padding; AAD binding user, id and HLC; pairing code |
+| `sync_engine_test.dart` | Changes reach other devices with no plaintext on the server; latest change wins, including deletes; concurrent note edits keep both; interrupted push loses nothing; server rejects older versions; stale offline edits lose; **fuzz: 3 devices × 150 random edits × 3 seeds with random outages converge exactly, with empty outboxes** |
+| `account_test.dart` | First device, pairing with matching codes, local data merged on join; recovery code (right and wrong); revocation with key rotation and re-encryption, a stale device refreshing its key, the revoked device locked out, recovery after rotation; leaving and deleting synced data |
+| `supabase_transport_test.dart` | HTTP contract with the SQL functions (mock client): invite-only OTP, token refresh and sign-out, push/pull shapes, `stale_key` and revoked errors mapped, keys and devices endpoints |
+| `sync_screen_test.dart` | "Not set up" state (tap targets, contrast); sign-in with a wrong then right code, first-device setup, recovery code confirmation |
 | `reminder_plan_test.dart` | Daily roll-over, period reminders, skipped while late |
 | `pin_hash_test.dart` | PBKDF2 RFC 7914 vector; verify |
 | `widget_test.dart` | Onboarding, tab switching, Settings rows (stubbed providers) |

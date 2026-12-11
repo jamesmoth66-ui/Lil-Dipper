@@ -60,6 +60,8 @@ Related documents:
 > - **Fixed:** F1 (sqlite3mc encryption at rest, key in the OS keystore, existing installs migrated in place), F2 (backups are now encrypted `.ldbackup` files), F3 (the PIN hash now sits inside the encrypted database), F4 (persistent, escalating lockout), F5 (notifications initialised for iOS, macOS and Windows), F6 (a "today" provider that refreshes at midnight and on resume), F7 (period days replace ranges), F8 (rows are keyed by day, category and value, so toggling reuses a row), F9 (an HLC per setting) and F10 (import merges by HLC).
 > - **Partly fixed:** F11, with an in-app cover while the app isn't in front on every platform. A native iOS snapshot blur is still to come.
 > - **Open:** F12–F14.
+>
+> **Update, M6 (0.3.0):** encrypted multi-device sync is code-complete and tested against a reference in-memory server. Running it live needs the owner's Supabase project ([supabase/README.md](supabase/README.md)).
 
 | # | Finding | Severity | Evidence |
 |---|---|---|---|

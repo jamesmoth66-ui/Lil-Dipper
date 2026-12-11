@@ -12,6 +12,7 @@ import '../data/backup.dart';
 import '../data/providers.dart';
 import '../data/repositories.dart';
 import 'lock.dart';
+import 'sync_screen.dart';
 import 'theme.dart';
 
 const _goalLabels = {
@@ -191,6 +192,13 @@ class SettingsScreen extends ConsumerWidget {
 
         header('Your data'),
         ListTile(
+          leading: const Icon(Icons.sync_outlined),
+          title: const Text('Sync across devices'),
+          subtitle: const Text('End-to-end encrypted'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SyncScreen())),
+        ),
+        ListTile(
           leading: const Icon(Icons.upload_file_outlined),
           title: const Text('Export backup'),
           subtitle: const Text('Save an encrypted copy, protected by a passphrase'),
@@ -207,7 +215,7 @@ class SettingsScreen extends ConsumerWidget {
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 4, 16, 32),
           child: Text(
-            'Lil Dipper keeps everything on this device, encrypted. There is no account and no tracking. '
+            'Lil Dipper keeps everything on this device, encrypted. Sync is optional and end-to-end encrypted. There is no tracking. '
             'Predictions are estimates, not medical advice, and not a method of contraception.',
           ),
         ),

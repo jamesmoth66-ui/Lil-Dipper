@@ -42,6 +42,8 @@ All of this is **special-category health data**.
 | Sensitive data in logs | ✓ None found. The only `debugPrint` is a reminder error with no health data. |
 | Signing key | ✓ Outside the repo and git-ignored. ⚠ **No backup yet: the owner must back it up.** |
 
+**End-to-end encrypted sync (M6): implemented.** The server stores only padded ciphertext, HMAC record ids, HLC timestamps, key ids, device public keys and generic device labels. Every table has RLS, writes go through `SECURITY DEFINER` functions, and revoked sessions are refused. See SYNC_DESIGN.md (the "What changed" box) for the exact metadata the server can see.
+
 **Crypto library note (M5).** The design named libsodium (the `sodium` package). Its Flutter build compiles libsodium from source with autotools, which fails when cross-compiling Android on Windows without MSYS2. So M5 uses the pure-Dart [`cryptography`](https://pub.dev/packages/cryptography) package for the same primitives (XChaCha20-Poly1305, Argon2id, and X25519 for sync). Trade-offs:
 - Pure Dart has no native build risk and runs the same on every platform.
 - It is not independently audited, and it makes no constant-time guarantees. That is acceptable for this threat model: no remote attacker can observe timing on the device.
