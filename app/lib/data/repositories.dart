@@ -122,6 +122,14 @@ class EntryRepository {
     return q.watch().map((rows) => {for (final r in rows) r.day});
   }
 
+  /// Days with the given [category] and [value] logged, e.g. positive LH tests.
+  Stream<List<LocalDate>> watchDaysWith(Category category, String value) {
+    final q = _active()
+      ..where((t) => t.category.equals(category.name) & t.value.equals(value))
+      ..orderBy([(t) => OrderingTerm(expression: t.day)]);
+    return q.watch().map((rows) => [for (final r in rows) LocalDate.fromEpochDay(r.day)]);
+  }
+
   /// Replaces the values logged for [category] on [day].
   Future<void> setValues(LocalDate day, Category category, Set<String> values) async {
     final now = DateTime.now();

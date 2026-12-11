@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/local_date.dart';
+import '../domain/categories.dart';
 import '../domain/period_ranges.dart';
+import '../domain/predictions.dart';
 import 'database.dart';
 import 'repositories.dart';
 
@@ -36,4 +38,27 @@ final monthEntryDaysProvider = StreamProvider.family<Set<int>, LocalDate>((ref, 
   return ref
       .watch(entryRepositoryProvider)
       .watchDaysWithEntries(first, first.addDays(first.daysInMonth - 1));
+});
+
+final positiveLhDaysProvider = StreamProvider<List<LocalDate>>(
+  (ref) => ref
+      .watch(entryRepositoryProvider)
+      .watchDaysWith(Category.ovulationTest, 'positive'),
+);
+
+/// Recomputed whenever periods, settings or LH tests change. Null until the
+/// first period is logged.
+final predictionProvider = Provider<Prediction?>((ref) {
+  final periods = ref.watch(periodsProvider).value;
+  final settings = ref.watch(settingsProvider).value;
+  if (periods == null || settings == null) return null;
+  return Predictions.compute(
+    PredictionInputs(
+      periods: periods,
+      statedCycleLength: settings.cycleLength,
+      statedPeriodLength: settings.periodLength,
+      positiveLhDays: ref.watch(positiveLhDaysProvider).value ?? const [],
+    ),
+    LocalDate.today(),
+  );
 });

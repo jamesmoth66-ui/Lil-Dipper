@@ -13,6 +13,7 @@ Widget app({required bool onboarded}) => ProviderScope(
           (ref) => Stream.value(AppSettings({'onboarded': '$onboarded'})),
         ),
         periodsProvider.overrideWith((ref) => Stream.value(const [])),
+        positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
         dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
         monthEntryDaysProvider.overrideWith((ref, month) => Stream.value(const <int>{})),
       ],

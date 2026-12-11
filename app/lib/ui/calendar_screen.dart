@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/local_date.dart';
 import '../data/providers.dart';
 import '../domain/period_ranges.dart';
+import '../domain/predictions.dart';
 import 'day_log_sheet.dart';
 import 'theme.dart';
 
@@ -22,6 +23,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final today = LocalDate.today();
     final periods = ref.watch(periodsProvider).value ?? const [];
     final logged = ref.watch(monthEntryDaysProvider(_month)).value ?? const {};
+    final prediction = ref.watch(predictionProvider);
     final text = Theme.of(context).textTheme;
     final lead = _month.weekday - 1; // Monday-first grid
 
@@ -65,6 +67,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               _DayCell(
                 date: _month.addDays(d),
                 isPeriod: PeriodRanges.isPeriodDay(periods, _month.addDays(d)),
+                predicted: prediction?.on(_month.addDays(d)) ?? DayPrediction.none,
                 hasEntries: logged.contains(_month.addDays(d).epochDay),
                 isToday: _month.addDays(d) == today,
                 isFuture: _month.addDays(d).isAfter(today),
@@ -82,6 +85,7 @@ class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.date,
     required this.isPeriod,
+    required this.predicted,
     required this.hasEntries,
     required this.isToday,
     required this.isFuture,
@@ -89,6 +93,7 @@ class _DayCell extends StatelessWidget {
 
   final LocalDate date;
   final bool isPeriod;
+  final DayPrediction predicted;
   final bool hasEntries;
   final bool isToday;
   final bool isFuture;
@@ -96,16 +101,31 @@ class _DayCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fg = isPeriod
+    // Logged periods win over predictions.
+    final shown = isPeriod ? DayPrediction.none : predicted;
+    final fill = switch (shown) {
+      _ when isPeriod => periodColor,
+      DayPrediction.period => periodColor.withValues(alpha: 0.22),
+      DayPrediction.fertile => fertileColor.withValues(alpha: 0.18),
+      DayPrediction.ovulation => fertileColor,
+      DayPrediction.none => null,
+    };
+    final predictionLabel = switch (shown) {
+      DayPrediction.period => ', period predicted',
+      DayPrediction.fertile => ', fertile window',
+      DayPrediction.ovulation => ', estimated ovulation',
+      DayPrediction.none => '',
+    };
+    final fg = isPeriod || shown == DayPrediction.ovulation
         ? Colors.white
-        : isFuture
+        : isFuture && shown == DayPrediction.none
             ? scheme.onSurface.withValues(alpha: 0.38)
             : scheme.onSurface;
     return Padding(
       padding: const EdgeInsets.all(3),
       child: Semantics(
         button: !isFuture,
-        label: '${formatLong(date)}${isPeriod ? ', period day' : ''}'
+        label: '${formatLong(date)}${isPeriod ? ', period day' : ''}$predictionLabel'
             '${hasEntries ? ', has entries' : ''}',
         excludeSemantics: true,
         child: InkWell(
@@ -114,7 +134,7 @@ class _DayCell extends StatelessWidget {
           child: Ink(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: isPeriod ? periodColor : null,
+              color: fill,
               border: isToday ? Border.all(color: scheme.primary, width: 2) : null,
             ),
             child: Stack(
@@ -129,7 +149,9 @@ class _DayCell extends StatelessWidget {
                       height: 5,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isPeriod ? Colors.white : scheme.primary,
+                        color: isPeriod || shown == DayPrediction.ovulation
+                            ? Colors.white
+                            : scheme.primary,
                       ),
                     ),
                   ),
@@ -167,6 +189,9 @@ class _Legend extends StatelessWidget {
       runSpacing: 8,
       children: [
         item(circle(fill: periodColor), 'Period'),
+        item(circle(fill: periodColor.withValues(alpha: 0.22)), 'Predicted'),
+        item(circle(fill: fertileColor.withValues(alpha: 0.18)), 'Fertile'),
+        item(circle(fill: fertileColor), 'Ovulation'),
         item(circle(fill: scheme.primary, size: 6), 'Logged'),
         item(circle(border: scheme.primary), 'Today'),
       ],

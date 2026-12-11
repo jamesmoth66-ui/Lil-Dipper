@@ -6,6 +6,7 @@ enum Category {
   mood('Mood'),
   discharge('Discharge', single: true),
   sex('Sex', single: true),
+  ovulationTest('Ovulation test', single: true),
   note('Note', single: true);
 
   const Category(this.label, {this.single = false});
@@ -67,6 +68,10 @@ const Map<Category, List<CategoryOption>> categoryOptions = {
   Category.sex: [
     CategoryOption('protected', 'Protected'),
     CategoryOption('unprotected', 'Unprotected'),
+  ],
+  Category.ovulationTest: [
+    CategoryOption('negative', 'Negative'),
+    CategoryOption('positive', 'Positive'),
   ],
 };
 
