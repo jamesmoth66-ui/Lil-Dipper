@@ -53,7 +53,15 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test test/encrypted_db_test.dart
-      - run: flutter build windows --release
+      - name: Build Windows
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! flutter build windows --release 2>&1 | tee build.log; then
+            # Surface compiler errors as annotations (readable without log access).
+            grep -iE "error|fatal|cannot open" build.log | grep -v "^\s*$" | tail -15 | while IFS= read -r l; do echo "::error::${l:0:900}"; done
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: lil-dipper-windows
