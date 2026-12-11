@@ -25,8 +25,10 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --debug
+      # Signed with the debug key here (no signing secrets in CI); for
+      # sideload testing only. Real releases are signed locally.
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: lil-dipper-debug-apk
-          path: app/build/app/outputs/flutter-apk/app-debug.apk
+          name: lil-dipper-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk

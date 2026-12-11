@@ -25,6 +25,13 @@ class LilDipperApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF7A5AF8)),
         useMaterial3: true,
       ),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF7A5AF8),
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+      ),
       home: const _Root(),
     );
   }

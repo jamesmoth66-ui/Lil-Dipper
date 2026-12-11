@@ -13,6 +13,12 @@ import '../data/repositories.dart';
 import 'lock.dart';
 import 'theme.dart';
 
+const _goalLabels = {
+  Goal.track: 'Track my cycle',
+  Goal.conceive: 'Get pregnant',
+  Goal.avoid: 'Avoid pregnancy',
+};
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -20,7 +26,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider).value;
     if (s == null) return const Center(child: CircularProgressIndicator());
-    final repo = ref.read(settingsRepositoryProvider);
+    SettingsRepository repo() => ref.read(settingsRepositoryProvider);
     final text = Theme.of(context).textTheme;
 
     Widget header(String label) => Padding(
@@ -37,7 +43,7 @@ class SettingsScreen extends ConsumerWidget {
           ));
         }
       }
-      await repo.setAll({key: '$on'});
+      await repo().setAll({key: '$on'});
     }
 
     Future<void> pickTime(String key, ReminderTime current) async {
@@ -45,7 +51,7 @@ class SettingsScreen extends ConsumerWidget {
         context: context,
         initialTime: TimeOfDay(hour: current.hour, minute: current.minute),
       );
-      if (t != null) await repo.setAll({key: ReminderTime(t.hour, t.minute).toString()});
+      if (t != null) await repo().setAll({key: ReminderTime(t.hour, t.minute).toString()});
     }
 
     return ListView(
@@ -53,16 +59,24 @@ class SettingsScreen extends ConsumerWidget {
         header('Cycle'),
         ListTile(
           title: const Text('Goal'),
-          trailing: DropdownButton<Goal>(
-            value: s.goal,
-            underline: const SizedBox.shrink(),
-            items: const [
-              DropdownMenuItem(value: Goal.track, child: Text('Track my cycle')),
-              DropdownMenuItem(value: Goal.conceive, child: Text('Get pregnant')),
-              DropdownMenuItem(value: Goal.avoid, child: Text('Avoid pregnancy')),
-            ],
-            onChanged: (g) => g == null ? null : repo.setAll({'goal': g.name}),
-          ),
+          subtitle: Text(_goalLabels[s.goal]!),
+          onTap: () async {
+            final g = await showDialog<Goal>(
+              context: context,
+              builder: (context) => SimpleDialog(
+                title: const Text('Goal'),
+                children: [
+                  for (final e in _goalLabels.entries)
+                    ListTile(
+                      title: Text(e.value),
+                      leading: Icon(e.key == s.goal ? Icons.check : null),
+                      onTap: () => Navigator.pop(context, e.key),
+                    ),
+                ],
+              ),
+            );
+            if (g != null) await repo().setAll({'goal': g.name});
+          },
         ),
         ListTile(
           title: const Text('Usual cycle length'),
@@ -70,7 +84,7 @@ class SettingsScreen extends ConsumerWidget {
           trailing: Text(days(s.cycleLength)),
           onTap: () async {
             final v = await _pickNumber(context, 'Usual cycle length', s.cycleLength, 15, 60);
-            if (v != null) await repo.setAll({'cycle_length': '$v'});
+            if (v != null) await repo().setAll({'cycle_length': '$v'});
           },
         ),
         ListTile(
@@ -78,7 +92,7 @@ class SettingsScreen extends ConsumerWidget {
           trailing: Text(days(s.periodLength)),
           onTap: () async {
             final v = await _pickNumber(context, 'Usual period length', s.periodLength, 1, 14);
-            if (v != null) await repo.setAll({'period_length': '$v'});
+            if (v != null) await repo().setAll({'period_length': '$v'});
           },
         ),
 
@@ -100,7 +114,7 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () async {
               final v = await _pickNumber(context, 'Days before', s.remindPeriodDaysBefore, 0, 7,
                   unit: false);
-              if (v != null) await repo.setAll({'remind_period_days': '$v'});
+              if (v != null) await repo().setAll({'remind_period_days': '$v'});
             },
           ),
           ListTile(
@@ -147,13 +161,13 @@ class SettingsScreen extends ConsumerWidget {
               final pin = await askNewPin(context);
               if (pin == null) return;
               final salt = PinHash.newSalt();
-              await repo.setAll({
+              await repo().setAll({
                 'lock_salt': salt,
                 'lock_pin_hash': PinHash.hash(pin, salt),
                 'lock_enabled': 'true',
               });
             } else if (await confirmCurrentPin(context, s)) {
-              await repo.remove(['lock_enabled', 'lock_pin_hash', 'lock_salt', 'lock_biometric']);
+              await repo().remove(['lock_enabled', 'lock_pin_hash', 'lock_salt', 'lock_biometric']);
             }
           },
         ),
@@ -166,7 +180,7 @@ class SettingsScreen extends ConsumerWidget {
               final pin = await askNewPin(context);
               if (pin == null) return;
               final salt = PinHash.newSalt();
-              await repo.setAll({'lock_salt': salt, 'lock_pin_hash': PinHash.hash(pin, salt)});
+              await repo().setAll({'lock_salt': salt, 'lock_pin_hash': PinHash.hash(pin, salt)});
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PIN changed')));
               }

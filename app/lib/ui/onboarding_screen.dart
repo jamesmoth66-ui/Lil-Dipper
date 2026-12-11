@@ -113,6 +113,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               onPressed: _saving ? null : _finish,
               child: const Text('Get started'),
             ),
+            const SizedBox(height: 16),
+            Text(
+              'Lil Dipper is not a medical device and not a method of contraception. '
+              'Predictions are estimates based on what you log.',
+              style: text.bodySmall,
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       ),

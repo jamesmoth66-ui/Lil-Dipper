@@ -64,8 +64,16 @@ Optional, depending on what the target turns out to be:
      adb connect 127.0.0.1:5555; adb install -r build\app\outputs\flutter-apk\app-debug.apk
      ```
      Use the SDK's `adb`, not BlueStacks' bundled `HD-Adb.exe`, which is an older version and they conflict. Debug builds turn off Impeller because BlueStacks renders it black.
-8. Clone the repo: `git clone https://github.com/jamesmoth66-ui/Lil-Dipper`.
-9. Verify: in Claude, ask for a REA `binary_session` check. The `ghidra` candidate must report `available`, and the Android tools (`inspect_android_package` etc.) must no longer report `provider_missing`.
+8. Release signing (optional; without it release builds use the debug key):
+   - Create a keystore **outside the repo**, for example `<home>\.android-keys\lil-dipper.jks`:
+     ```powershell
+     keytool -genkeypair -v -keystore <path>\lil-dipper.jks -alias lil-dipper -keyalg RSA -keysize 4096 -validity 10000
+     ```
+   - Create `app/android/key.properties` (git-ignored) with `storeFile=<path>/lil-dipper.jks`, `storePassword=…`, `keyAlias=lil-dipper` and `keyPassword=…`.
+   - Back up the keystore and its passwords somewhere safe: updates must be signed with the same key.
+   - Build with `flutter build apk --release` (add `--target-platform android-x64` for BlueStacks only). On BlueStacks, release builds show black backgrounds because Impeller is on; real phones render correctly.
+9. Clone the repo: `git clone https://github.com/jamesmoth66-ui/Lil-Dipper`.
+10. Verify: in Claude, ask for a REA `binary_session` check. The `ghidra` candidate must report `available`, and the Android tools (`inspect_android_package` etc.) must no longer report `provider_missing`.
 
 ## Local-only locations (never commit)
 

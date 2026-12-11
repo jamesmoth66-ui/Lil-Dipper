@@ -26,8 +26,8 @@ class TodayScreen extends ConsumerWidget {
     final onPeriod = current != null && current.contains(today);
     final prediction = ref.watch(predictionProvider);
     final goal = ref.watch(settingsProvider).value?.goal ?? Goal.track;
-    final fertileToday = !onPeriod &&
-        (prediction?.currentWindow.contains(today) ?? false);
+    final fertileToday =
+        !onPeriod && (prediction?.currentWindow.contains(today) ?? false);
 
     final logged = [
       if (log != null)
@@ -39,7 +39,11 @@ class TodayScreen extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(formatLong(today), style: text.titleMedium, textAlign: TextAlign.center),
+        Text(
+          formatLong(today),
+          style: text.titleMedium,
+          textAlign: TextAlign.center,
+        ),
         const SizedBox(height: 24),
         Center(
           child: Container(
@@ -50,32 +54,55 @@ class TodayScreen extends ConsumerWidget {
               color: onPeriod
                   ? periodColor
                   : fertileToday
-                      ? fertileColor.withValues(alpha: 0.25)
-                      : scheme.primaryContainer,
+                  ? fertileColor.withValues(alpha: 0.25)
+                  : scheme.primaryContainer,
             ),
             alignment: Alignment.center,
             padding: const EdgeInsets.all(24),
             child: cycleDay == null
-                ? Text('Log your period to get started',
-                    textAlign: TextAlign.center, style: text.titleMedium)
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(onPeriod ? 'Period' : 'Cycle day',
-                          style: text.titleMedium?.copyWith(
-                              color: onPeriod ? Colors.white : null)),
-                      Text(
-                        onPeriod ? 'Day ${today.daysSince(current.start) + 1}' : '$cycleDay',
-                        style: text.displayMedium?.copyWith(
-                            color: onPeriod ? Colors.white : null),
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: 172,
+                      child: Text(
+                        'Log your period to get started',
+                        textAlign: TextAlign.center,
+                        style: text.titleMedium,
                       ),
-                    ],
+                    ),
+                  )
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          onPeriod ? 'Period' : 'Cycle day',
+                          style: text.titleMedium?.copyWith(
+                            color: onPeriod ? Colors.white : null,
+                          ),
+                        ),
+                        Text(
+                          onPeriod
+                              ? 'Day ${today.daysSince(current.start) + 1}'
+                              : '$cycleDay',
+                          style: text.displayMedium?.copyWith(
+                            color: onPeriod ? Colors.white : null,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
           ),
         ),
         if (prediction != null) ...[
           const SizedBox(height: 24),
-          _PredictionCard(prediction: prediction, today: today, onPeriod: onPeriod, goal: goal),
+          _PredictionCard(
+            prediction: prediction,
+            today: today,
+            onPeriod: onPeriod,
+            goal: goal,
+          ),
         ],
         const SizedBox(height: 24),
         FilledButton.icon(
@@ -141,9 +168,11 @@ class _PredictionCard extends StatelessWidget {
           p.lateDays > 0
               ? 'Period is ${days(p.lateDays)} late'
               : untilNext == 0
-                  ? 'Period may start today'
-                  : 'Next period in ${days(untilNext)}',
-          p.lateDays > 0 ? null : '${formatLong(next.start)} · ± ${days(p.spread)}',
+              ? 'Period may start today'
+              : 'Next period in ${days(untilNext)}',
+          p.lateDays > 0
+              ? null
+              : '${formatLong(next.start)} · ± ${days(p.spread)}',
         )
       else
         (
@@ -158,8 +187,8 @@ class _PredictionCard extends StatelessWidget {
         window.ovulation == today
             ? 'Ovulation day (estimate)'
             : window.contains(today)
-                ? 'Fertile window'
-                : 'Fertile window in ${days(window.start.daysSince(today))}',
+            ? 'Fertile window'
+            : 'Fertile window in ${days(window.start.daysSince(today))}',
         window.confirmed
             ? 'Ovulation ${formatShort(window.ovulation)}, from your LH test'
             : 'Ovulation expected ${formatShort(window.ovulation)}',
