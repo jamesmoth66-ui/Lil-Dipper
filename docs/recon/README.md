@@ -20,7 +20,7 @@ The goal is to understand the Flo app's features, user flows, data model, platfo
 Newest entries first. Each entry gives the date, what was examined, the method used and what was found.
 
 ### 2026-12-11: architecture proposal drafted
-- Draft v0.1 is in [../architecture/README.md](../architecture/README.md). It uses recon 01–03.
+- The architecture (now v0.2) is in [../../ARCHITECTURE.md](../../ARCHITECTURE.md). It uses recon 01–03.
 
 ### 2026-12-11: logged-data model, sync, API surface
 - Core user data is a Realm schema built around **cycles** and **point events**: every logged item has a category/subcategory, a value and a JSON extras bag. Sync works by sending changed objects and deletion records.
