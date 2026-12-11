@@ -7,6 +7,7 @@ enum Category {
   discharge('Discharge', single: true),
   sex('Sex', single: true),
   ovulationTest('Ovulation test', single: true),
+  feeling('How the day feels', single: true),
   note('Note', single: true);
 
   const Category(this.label, {this.single = false});
@@ -68,6 +69,14 @@ const Map<Category, List<CategoryOption>> categoryOptions = {
   Category.sex: [
     CategoryOption('protected', 'Protected'),
     CategoryOption('unprotected', 'Unprotected'),
+  ],
+  // Shown as the willow's weather on Today. Keys match Atmosphere names.
+  Category.feeling: [
+    CategoryOption('still', 'Calm'),
+    CategoryOption('mist', 'Low energy'),
+    CategoryOption('breeze', 'Restless'),
+    CategoryOption('sun', 'Bright'),
+    CategoryOption('rain', 'Overwhelmed'),
   ],
   Category.ovulationTest: [
     CategoryOption('negative', 'Negative'),

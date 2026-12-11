@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'data/encrypted_db.dart' show DatabaseLockedException;
 import 'data/providers.dart';
 import 'sync/sync_providers.dart';
+import 'ui/design/tokens.dart';
 import 'ui/calendar_screen.dart';
 import 'ui/history_screen.dart';
 import 'ui/lock.dart';
@@ -23,17 +24,8 @@ class LilDipperApp extends StatelessWidget {
     return MaterialApp(
       title: 'Lil Dipper',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF7A5AF8)),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7A5AF8),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      theme: ldTheme(Brightness.light),
+      darkTheme: ldTheme(Brightness.dark),
       home: const _Root(),
     );
   }
@@ -114,7 +106,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     final tab = _tabs[_index];
     return Scaffold(
-      appBar: AppBar(title: Text(tab.label)),
+      // Today draws its own header over the willow scene.
+      appBar: _index == 0 ? null : AppBar(title: Text(tab.label)),
       body: tab.body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,

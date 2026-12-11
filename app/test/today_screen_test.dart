@@ -1,0 +1,102 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lil_dipper/core/local_date.dart';
+import 'package:lil_dipper/data/providers.dart';
+import 'package:lil_dipper/data/repositories.dart';
+import 'package:lil_dipper/domain/categories.dart';
+import 'package:lil_dipper/domain/cycle_phase.dart';
+import 'package:lil_dipper/domain/period_ranges.dart';
+import 'package:lil_dipper/domain/predictions.dart';
+import 'package:lil_dipper/ui/design/tokens.dart';
+import 'package:lil_dipper/ui/today_screen.dart';
+import 'package:lil_dipper/ui/willow/willow_view.dart';
+import 'package:material_ui/material_ui.dart';
+
+final today = LocalDate(2026, 12, 11);
+
+Prediction predict(List<PeriodRange> periods) => Predictions.compute(
+      PredictionInputs(periods: periods, statedCycleLength: 28, statedPeriodLength: 5),
+      today,
+    )!;
+
+class _Entries implements EntryRepository {
+  final writes = <(LocalDate, Category, Set<String>)>[];
+  @override
+  Future<void> setValues(LocalDate day, Category c, Set<String> values) async => writes.add((day, c, values));
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+void main() {
+  group('TodayCycle', () {
+    test('no periods: nothing to show yet', () {
+      final c = TodayCycle.of(const [], null, today);
+      expect(c.cycleDay, isNull);
+      expect(c.position, isNull);
+    });
+
+    test('maps cycle day to phase from the prediction', () {
+      PeriodRange started(int daysAgo) =>
+          PeriodRange(start: today.addDays(-daysAgo), end: today.addDays(-daysAgo + 4));
+      final cases = {2: CyclePhase.menstrual, 7: CyclePhase.follicular, 13: CyclePhase.ovulation, 21: CyclePhase.luteal};
+      for (final MapEntry(key: daysAgo, value: phase) in cases.entries) {
+        final periods = [PeriodRange(start: today.addDays(-daysAgo - 28), end: today.addDays(-daysAgo - 24)), started(daysAgo)];
+        final c = TodayCycle.of(periods, predict(periods), today);
+        expect(c.cycleDay, daysAgo + 1);
+        expect(c.position!.phase, phase, reason: 'cycle day ${daysAgo + 1}');
+        expect(c.onPeriod, daysAgo <= 4);
+      }
+    });
+
+    test('a long period stays menstrual while still bleeding', () {
+      final periods = [PeriodRange(start: today.addDays(-8), end: today)];
+      final c = TodayCycle.of(periods, predict(periods), today);
+      expect(c.onPeriod, isTrue);
+      expect(c.position!.phase, CyclePhase.menstrual);
+    });
+  });
+
+  testWidgets('Today shows the willow, cycle day and records how the day feels', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final entries = _Entries();
+    final periods = [
+      PeriodRange(id: 'a', start: LocalDate.today().addDays(-40), end: LocalDate.today().addDays(-36)),
+      PeriodRange(id: 'b', start: LocalDate.today().addDays(-12), end: LocalDate.today().addDays(-8)),
+    ];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith((ref) => Stream.value(AppSettings({'onboarded': 'true'}))),
+        periodsProvider.overrideWith((ref) => Stream.value(periods)),
+        positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
+        dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
+        entryRepositoryProvider.overrideWithValue(entries),
+      ],
+      child: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(theme: ldTheme(Brightness.light), home: const Scaffold(body: TodayScreen())),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(WillowView), findsOneWidget);
+    expect(find.text('CYCLE DAY'), findsOneWidget);
+    expect(find.text('13'), findsOneWidget);
+    expect(find.textContaining('phase · '), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Restless'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Restless'));
+    await tester.pumpAndSettle();
+    expect(entries.writes.single.$2, Category.feeling);
+    expect(entries.writes.single.$3, {'breeze'});
+
+    await tester.scrollUntilVisible(find.text('FOR THIS PHASE'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('FOR THIS PHASE'), findsOneWidget);
+
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Moon details')));
+    await tester.pumpAndSettle();
+    expect(find.text('TONIGHT'), findsOneWidget);
+    expect(find.textContaining('traditional interpretation'), findsOneWidget);
+  });
+}

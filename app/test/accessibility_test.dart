@@ -32,7 +32,8 @@ Widget app({required bool onboarded, double scale = 1, Brightness brightness = B
       reminderServiceProvider.overrideWithValue(_NoReminders()),
     ],
     child: MediaQuery(
-      data: MediaQueryData(textScaler: TextScaler.linear(scale), platformBrightness: brightness),
+      data: MediaQueryData(
+          textScaler: TextScaler.linear(scale), platformBrightness: brightness, disableAnimations: true),
       child: const LilDipperApp(),
     ),
   );

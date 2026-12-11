@@ -85,9 +85,33 @@ ThemeData ldTheme(Brightness b) {
     surface: dark ? LdColors.surfaceDark : LdColors.surfaceLight,
     primary: dark ? const Color(0xFFA9C4A2) : LdColors.deepBotanical,
   );
-  return ThemeData(
-    colorScheme: scheme,
-    useMaterial3: true,
+  final base = ThemeData(colorScheme: scheme, useMaterial3: true);
+  final ink = scheme.onSurface;
+  return base.copyWith(
     scaffoldBackgroundColor: scheme.surface,
+    textTheme: base.textTheme.copyWith(
+      displayMedium: base.textTheme.displayMedium?.copyWith(fontFamily: LdType.serifFamily),
+      headlineMedium: base.textTheme.headlineMedium?.copyWith(fontFamily: LdType.serifFamily),
+      titleLarge: base.textTheme.titleLarge?.copyWith(fontFamily: LdType.serifFamily),
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: scheme.surface,
+      foregroundColor: ink,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: LdType.title(ink).copyWith(fontSize: 22),
+    ),
+    cardTheme: CardThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(LdRadius.card)),
+    ),
+    chipTheme: ChipThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(LdRadius.chip)),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(LdRadius.sheet))),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: Color.alphaBlend(scheme.primary.withValues(alpha: 0.05), scheme.surface),
+      indicatorColor: scheme.secondaryContainer,
+    ),
   );
 }

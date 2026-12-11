@@ -1,6 +1,6 @@
 # Lil Dipper: UI/UX design system and proposal (v1)
 
-- **Status:** Phase 3 proposal, **awaiting approval**. A working preview exists:
+- **Status:** approved. **M7 (0.4.0) built the core into the app:** the token theme is applied app-wide, and Today is the willow home with live cycle and moon data. Fonts and the shared components are still to come. The original preview:
   - the willow painter (`app/lib/ui/willow/`);
   - design tokens (`app/lib/ui/design/tokens.dart`);
   - a home-screen preview (`app/lib/ui/design/preview_home.dart`, run with `flutter run -t lib/preview_main.dart`).

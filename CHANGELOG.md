@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0+4: M7 Design system and home (same branch)
+
+- The botanical token theme now applies app-wide: cream and deep green surfaces, serif display type, rounded cards and sheets. Period and fertile marks use terracotta and sage-teal.
+- **Today is the willow home:**
+  - The scene follows the real cycle phase (season), tonight's moon and how the day feels.
+  - A glass card shows the cycle or period day, the phase and the moon.
+  - Two large quick actions: Period today / Not a period day, and Log today.
+  - The prediction card.
+  - Phase cards.
+  - Logging drops a leaf, with a confirmation.
+- **"How does today feel?"** (Calm, Low energy, Restless, Bright, Overwhelmed) is saved as a new `feeling` entry. It syncs and backs up like any other entry, and sets the willow's weather.
+- **Moon sheet:**
+  - Shows the phase, illumination, sign, cycle day and phase.
+  - Shows the alignment of the current period start with the lunar month, with the "traditional, not scientific" disclaimer.
+  - Ends with a reflection prompt.
+- **Tests:** 106 in total (+4). Full-app tests run with reduced motion, so the willow shows a still frame.
+
 ## 0.3.0+3: M6 Encrypted sync (same branch)
 
 - **Sync engine** (`lib/sync/`):

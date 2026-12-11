@@ -38,6 +38,7 @@ flutter run -t lib/preview_main.dart --dart-define=LD_PHASE=luteal
 | `sync_engine_test.dart` | Changes reach other devices with no plaintext on the server; latest change wins, including deletes; concurrent note edits keep both; interrupted push loses nothing; server rejects older versions; stale offline edits lose; **fuzz: 3 devices × 150 random edits × 3 seeds with random outages converge exactly, with empty outboxes** |
 | `account_test.dart` | First device, pairing with matching codes, local data merged on join; recovery code (right and wrong); revocation with key rotation and re-encryption, a stale device refreshing its key, the revoked device locked out, recovery after rotation; leaving and deleting synced data |
 | `supabase_transport_test.dart` | HTTP contract with the SQL functions (mock client): invite-only OTP, token refresh and sign-out, push/pull shapes, `stale_key` and revoked errors mapped, keys and devices endpoints |
+| `today_screen_test.dart` | Cycle day mapped to phase from predictions (including a long period); willow, cycle card, saving a feeling, moon sheet with disclaimer |
 | `sync_screen_test.dart` | "Not set up" state (tap targets, contrast); sign-in with a wrong then right code, first-device setup, recovery code confirmation |
 | `reminder_plan_test.dart` | Daily roll-over, period reminders, skipped while late |
 | `pin_hash_test.dart` | PBKDF2 RFC 7914 vector; verify |

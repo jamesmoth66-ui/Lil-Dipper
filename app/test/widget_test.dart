@@ -20,7 +20,8 @@ Widget app({required bool onboarded}) => ProviderScope(
         dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
         monthEntryDaysProvider.overrideWith((ref, month) => Stream.value(const <int>{})),
       ],
-      child: const LilDipperApp(),
+      // Reduced motion stops the willow's ticker so tests can settle.
+      child: const MediaQuery(data: MediaQueryData(disableAnimations: true), child: LilDipperApp()),
     );
 
 void main() {
