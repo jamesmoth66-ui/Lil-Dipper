@@ -47,8 +47,15 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
     super.dispose();
   }
 
+  /// True while the app isn't in front: the content is covered so the app
+  /// switcher snapshot shows nothing (Android also uses FLAG_SECURE; this
+  /// covers iOS and desktop, audit F11).
+  bool _covered = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final cover = state != AppLifecycleState.resumed;
+    if (cover != _covered) setState(() => _covered = cover);
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
       _backgroundedAt ??= DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
@@ -64,32 +71,54 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider).value;
     final locked = settings?.lockEnabled ?? false;
-    if (!locked || _unlocked) return widget.child;
-    return LockScreen(
-      settings: settings!,
-      onUnlocked: () => setState(() => _unlocked = true),
+    final content = !locked || _unlocked
+        ? widget.child
+        : LockScreen(settings: settings!, onUnlocked: () => setState(() => _unlocked = true));
+    if (!locked) return content;
+    // The cover is laid over, not swapped in, so an in-progress unlock (e.g.
+    // a fingerprint prompt, which also makes the app inactive) isn't lost.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        content,
+        if (_covered)
+          const ColoredBox(
+            color: Color(0xFF1F3A2E),
+            child: Center(child: Icon(Icons.lock_outline, color: Color(0xFFF5F0E6), size: 48)),
+          ),
+      ],
     );
   }
 }
 
-class LockScreen extends StatefulWidget {
+class LockScreen extends ConsumerStatefulWidget {
   const LockScreen({super.key, required this.settings, required this.onUnlocked});
   final AppSettings settings;
   final VoidCallback onUnlocked;
 
   @override
-  State<LockScreen> createState() => _LockScreenState();
+  ConsumerState<LockScreen> createState() => _LockScreenState();
 }
 
-class _LockScreenState extends State<LockScreen> {
+class _LockScreenState extends ConsumerState<LockScreen> {
   String _pin = '';
   String? _error;
-  int _failures = 0;
   DateTime? _blockedUntil;
+
+  LockoutStore get _lockout => LockoutStore(ref.read(databaseProvider));
 
   @override
   void initState() {
     super.initState();
+    _lockout.load().then((s) {
+      final until = s.blockedUntil;
+      if (mounted && until != null && DateTime.now().isBefore(until)) {
+        setState(() {
+          _blockedUntil = until;
+          _error = _waitMessage(until);
+        });
+      }
+    });
     if (widget.settings.lockBiometric) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _biometric());
     }
@@ -101,7 +130,10 @@ class _LockScreenState extends State<LockScreen> {
         localizedReason: 'Unlock Lil Dipper',
         biometricOnly: true,
       );
-      if (ok && mounted) widget.onUnlocked();
+      if (ok && mounted) {
+        await _lockout.reset();
+        widget.onUnlocked();
+      }
     } catch (_) {
       // Cancelled or unavailable: the PIN still works.
     }
@@ -117,22 +149,25 @@ class _LockScreenState extends State<LockScreen> {
     });
   }
 
-  void _submit() {
+  static String _waitMessage(DateTime until) {
+    final secs = until.difference(DateTime.now()).inSeconds + 1;
+    final wait = secs < 90 ? '$secs seconds' : '${(secs / 60).ceil()} minutes';
+    return 'Too many tries. Wait $wait.';
+  }
+
+  Future<void> _submit() async {
     final s = widget.settings;
     if (PinHash.verify(_pin, s.lockSalt!, s.lockPinHash!)) {
+      await _lockout.reset();
       widget.onUnlocked();
       return;
     }
-    _failures++;
+    final until = await _lockout.recordFailure(DateTime.now());
+    if (!mounted) return;
     setState(() {
       _pin = '';
-      if (_failures >= 5) {
-        _blockedUntil = DateTime.now().add(const Duration(seconds: 30));
-        _error = 'Too many tries. Wait 30 seconds.';
-        _failures = 0;
-      } else {
-        _error = 'Wrong PIN';
-      }
+      _blockedUntil = until;
+      _error = until == null ? 'Wrong PIN' : _waitMessage(until);
     });
   }
 

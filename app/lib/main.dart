@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'data/encrypted_db.dart' show DatabaseLockedException;
 import 'data/providers.dart';
 import 'ui/calendar_screen.dart';
 import 'ui/history_screen.dart';
@@ -48,7 +49,21 @@ class _Root extends ConsumerWidget {
               ? const LockGate(child: HomeShell())
               : const OnboardingScreen(),
           loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-          error: (e, _) => Scaffold(body: Center(child: Text('Could not open data: $e'))),
+          error: (e, _) => Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  e is DatabaseLockedException
+                      ? "Your data is encrypted with a key this device no longer has, so it can't be "
+                          'opened. Nothing has been deleted. Restore from an encrypted backup after '
+                          'reinstalling, or contact support.'
+                      : 'Could not open your data: $e',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
         );
   }
 }
@@ -77,6 +92,16 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ref.listenManual(reminderPlanProvider,
         (_, plans) => ref.read(reminderServiceProvider).apply(plans),
         fireImmediately: true);
+    // Dates move on while the app sits in the background.
+    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(todayProvider));
+  }
+
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   @override

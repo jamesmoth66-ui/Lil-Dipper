@@ -20,7 +20,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final today = LocalDate.today();
+    final today = ref.watch(todayProvider);
     final periods = ref.watch(periodsProvider).value ?? const [];
     final logged = ref.watch(monthEntryDaysProvider(_month)).value ?? const {};
     final prediction = ref.watch(predictionProvider);

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' show LazyDatabase;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/local_date.dart';
@@ -8,10 +11,18 @@ import '../domain/reminder_plan.dart';
 import '../services/reminder_service.dart';
 import 'backup.dart';
 import 'database.dart';
+import 'encrypted_db.dart';
 import 'repositories.dart';
+import 'secret_store.dart';
 
+/// Device keystore for the database key (overridden in tests).
+final secretStoreProvider = Provider<SecretStore>((ref) => OsSecretStore());
+
+/// The encrypted app database. Opening is lazy: the key is fetched (or
+/// created) and a legacy plaintext file encrypted on first use.
 final databaseProvider = Provider<AppDatabase>((ref) {
-  final db = AppDatabase();
+  final secrets = ref.watch(secretStoreProvider);
+  final db = AppDatabase(LazyDatabase(() => openAppDatabase(secrets)));
   ref.onDispose(db.close);
   return db;
 });
@@ -51,6 +62,16 @@ final positiveLhDaysProvider = StreamProvider<List<LocalDate>>(
 
 /// Recomputed whenever periods, settings or LH tests change. Null until the
 /// first period is logged.
+/// Today's local date. Refreshes itself just after midnight; the app shell
+/// also invalidates it on resume (audit F6: "today" went stale overnight).
+final todayProvider = Provider<LocalDate>((ref) {
+  final now = DateTime.now();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  final timer = Timer(midnight.difference(now) + const Duration(seconds: 1), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return LocalDate.fromDateTime(now);
+});
+
 final predictionProvider = Provider<Prediction?>((ref) {
   final periods = ref.watch(periodsProvider).value;
   final settings = ref.watch(settingsProvider).value;
@@ -62,7 +83,7 @@ final predictionProvider = Provider<Prediction?>((ref) {
       statedPeriodLength: settings.periodLength,
       positiveLhDays: ref.watch(positiveLhDaysProvider).value ?? const [],
     ),
-    LocalDate.today(),
+    ref.watch(todayProvider),
   );
 });
 
@@ -74,5 +95,6 @@ final reminderServiceProvider = Provider((ref) => ReminderService());
 final reminderPlanProvider = Provider<List<PlannedReminder>>((ref) {
   final settings = ref.watch(settingsProvider).value;
   if (settings == null) return const [];
+  ref.watch(todayProvider);
   return planReminders(settings, ref.watch(predictionProvider), DateTime.now());
 });

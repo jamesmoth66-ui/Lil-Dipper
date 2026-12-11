@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../core/local_date.dart';
 import '../data/providers.dart';
 import '../domain/period_ranges.dart';
 import 'theme.dart';
@@ -20,7 +19,7 @@ class HistoryScreen extends ConsumerWidget {
     final cycles = PeriodRanges.cycleLengths(periods);
     String avg(Iterable<int> xs) =>
         xs.isEmpty ? '–' : days((xs.reduce((a, b) => a + b) / xs.length).round());
-    final today = LocalDate.today();
+    final today = ref.watch(todayProvider);
 
     return ListView(
       padding: const EdgeInsets.all(16),

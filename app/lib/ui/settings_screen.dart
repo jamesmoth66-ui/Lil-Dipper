@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/local_date.dart';
 import '../core/pin_hash.dart';
+import '../data/backup.dart';
 import '../data/providers.dart';
 import '../data/repositories.dart';
 import 'lock.dart';
@@ -192,13 +193,13 @@ class SettingsScreen extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.upload_file_outlined),
           title: const Text('Export backup'),
-          subtitle: const Text('Save everything to a JSON file you choose'),
+          subtitle: const Text('Save an encrypted copy, protected by a passphrase'),
           onTap: () => _export(context, ref),
         ),
         ListTile(
           leading: const Icon(Icons.download_outlined),
           title: const Text('Import backup'),
-          subtitle: const Text('Replace all data with a backup file'),
+          subtitle: const Text('Merge a backup file into this app'),
           onTap: () => _import(context, ref),
         ),
 
@@ -206,7 +207,7 @@ class SettingsScreen extends ConsumerWidget {
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 4, 16, 32),
           child: Text(
-            'Lil Dipper keeps everything on this phone. There is no account and no tracking. '
+            'Lil Dipper keeps everything on this device, encrypted. There is no account and no tracking. '
             'Predictions are estimates, not medical advice, and not a method of contraception.',
           ),
         ),
@@ -216,16 +217,46 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _export(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
+    final passphrase = await showDialog<String>(
+      context: context,
+      builder: (_) => const PassphraseDialog(confirm: true),
+    );
+    if (passphrase == null || !context.mounted) return;
     try {
-      final json = await ref.read(backupServiceProvider).exportJson();
+      final contents = await _busy(context, 'Encrypting…',
+          ref.read(backupServiceProvider).exportEncrypted(passphrase));
       final uri = await FilePicker.saveFile(
-        fileName: 'lil-dipper-backup-${LocalDate.today()}.json',
-        bytes: Uint8List.fromList(utf8.encode(json)),
-        mimeType: 'application/json',
+        fileName: 'lil-dipper-${LocalDate.today()}.${BackupService.fileExtension}',
+        bytes: Uint8List.fromList(utf8.encode(contents)),
+        mimeType: 'application/octet-stream',
       );
-      if (uri != null) messenger.showSnackBar(const SnackBar(content: Text('Backup saved')));
+      if (uri != null) messenger.showSnackBar(const SnackBar(content: Text('Encrypted backup saved')));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  /// Shows a non-dismissible progress dialog while [work] runs.
+  static Future<T> _busy<T>(BuildContext context, String label, Future<T> work) async {
+    final nav = Navigator.of(context, rootNavigator: true);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 20),
+            Expanded(child: Text(label)),
+          ]),
+        ),
+      ),
+    );
+    try {
+      return await work;
+    } finally {
+      nav.pop();
     }
   }
 
@@ -234,10 +265,10 @@ class SettingsScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Replace all data?'),
+        title: const Text('Import a backup?'),
         content: const Text(
-          'Importing replaces everything currently in the app with the backup. '
-          'Export a backup first if you want to keep it.',
+          'The backup is merged with what is already here: for each day, the most '
+          'recent change wins. Settings are taken from the backup. Your app lock stays as it is.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -245,20 +276,114 @@ class SettingsScreen extends ConsumerWidget {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !context.mounted) return;
     try {
       final files = await FilePicker.pickFiles(dialogTitle: 'Choose a Lil Dipper backup');
       if (files.isEmpty) return;
-      final json = utf8.decode(await files.first.readAsBytes());
-      final summary = await ref.read(backupServiceProvider).importJson(json);
+      final contents = utf8.decode(await files.first.readAsBytes());
+      String? passphrase;
+      if (BackupService.isEncrypted(contents)) {
+        if (!context.mounted) return;
+        passphrase = await showDialog<String>(
+          context: context,
+          builder: (_) => const PassphraseDialog(confirm: false),
+        );
+        if (passphrase == null) return;
+      }
+      if (!context.mounted) return;
+      final summary = await _busy(context, 'Opening backup…',
+          ref.read(backupServiceProvider).import(contents, passphrase: passphrase));
       messenger.showSnackBar(SnackBar(
-        content: Text('Imported ${summary.periods} periods and ${summary.entries} entries'),
+        content: Text('Backup merged: ${summary.changed} changes applied'),
       ));
     } on FormatException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));
     }
+  }
+}
+
+/// Asks for a backup passphrase; with [confirm], asks twice and enforces the
+/// minimum length.
+class PassphraseDialog extends StatefulWidget {
+  const PassphraseDialog({super.key, required this.confirm});
+  final bool confirm;
+
+  @override
+  State<PassphraseDialog> createState() => _PassphraseDialogState();
+}
+
+class _PassphraseDialogState extends State<PassphraseDialog> {
+  final _first = TextEditingController();
+  final _second = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _first.dispose();
+    _second.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final p = _first.text;
+    if (widget.confirm) {
+      if (p.length < BackupService.minPassphraseLength) {
+        setState(() => _error = 'Use at least ${BackupService.minPassphraseLength} characters');
+        return;
+      }
+      if (p != _second.text) {
+        setState(() => _error = "Passphrases don't match");
+        return;
+      }
+    }
+    if (p.isEmpty) return;
+    Navigator.pop(context, p);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.confirm ? 'Protect your backup' : 'Backup passphrase'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.confirm)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                "The backup is encrypted with this passphrase. Without it the file can't be "
+                'opened by anyone, including you, so keep it somewhere safe.',
+              ),
+            ),
+          TextField(
+            controller: _first,
+            obscureText: true,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Passphrase'),
+            onSubmitted: (_) => widget.confirm ? null : _submit(),
+          ),
+          if (widget.confirm)
+            TextField(
+              controller: _second,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Repeat passphrase'),
+              onSubmitted: (_) => _submit(),
+            ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: _submit, child: Text(widget.confirm ? 'Export' : 'Open')),
+      ],
+    );
   }
 }
 

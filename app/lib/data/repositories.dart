@@ -1,82 +1,77 @@
 import 'package:drift/drift.dart';
-import 'package:uuid/uuid.dart';
 
 import '../core/local_date.dart';
 import '../domain/categories.dart';
+import '../domain/lockout.dart';
 import '../domain/period_ranges.dart';
 import 'database.dart';
-
-const _uuid = Uuid();
 
 class PeriodRepository {
   PeriodRepository(this._db);
   final AppDatabase _db;
 
+  /// Active period days grouped into ranges of consecutive days. A range's id
+  /// is the record id of its first day.
   Stream<List<PeriodRange>> watchAll() {
-    final q = _db.select(_db.periods)
-      ..where((t) => t.deletedAt.isNull())
-      ..orderBy([(t) => OrderingTerm(expression: t.startDay)]);
-    return q.watch().map((rows) => [
-          for (final r in rows)
-            PeriodRange(
-              id: r.id,
-              start: LocalDate.fromEpochDay(r.startDay),
-              end: LocalDate.fromEpochDay(r.endDay),
-            ),
-        ]);
+    final q = _db.select(_db.periodDays)
+      ..where((t) => t.deleted.equals(false))
+      ..orderBy([(t) => OrderingTerm(expression: t.day)]);
+    return q.watch().map(rangesFromDays);
   }
 
-  Future<List<PeriodRange>> _current() => watchAll().first;
-
-  Future<void> toggleDay(LocalDate day) async =>
-      _apply(PeriodRanges.toggle(await _current(), day));
-
-  Future<void> markDay(LocalDate day) async =>
-      _apply(PeriodRanges.mark(await _current(), day));
-
-  Future<void> addRange(LocalDate start, LocalDate end) async {
-    var ranges = await _current();
-    for (var d = start; !d.isAfter(end); d = d.addDays(1)) {
-      ranges = PeriodRanges.mark(ranges, d);
+  static List<PeriodRange> rangesFromDays(List<PeriodDayRow> rows) {
+    final out = <PeriodRange>[];
+    PeriodDayRow? first;
+    PeriodDayRow? last;
+    for (final r in rows) {
+      if (last != null && r.day == last.day + 1) {
+        last = r;
+        continue;
+      }
+      if (first != null) out.add(_range(first, last!));
+      first = last = r;
     }
-    await _apply(ranges);
+    if (first != null) out.add(_range(first, last!));
+    return out;
   }
 
-  /// Writes [next] as the full set of active ranges: inserts new ones,
-  /// updates changed ones and soft-deletes ranges that disappeared.
-  Future<void> _apply(List<PeriodRange> next) async {
-    final now = DateTime.now();
-    await _db.transaction(() async {
-      final existing = {for (final r in await _current()) r.id!: r};
-      final keep = <String>{};
-      for (final r in next) {
-        if (r.id == null) {
-          await _db.into(_db.periods).insert(PeriodsCompanion.insert(
-                id: _uuid.v4(),
-                startDay: r.start.epochDay,
-                endDay: r.end.epochDay,
-                createdAt: now,
-                updatedAt: now,
-              ));
-          continue;
+  static PeriodRange _range(PeriodDayRow a, PeriodDayRow b) => PeriodRange(
+        id: a.id,
+        start: LocalDate.fromEpochDay(a.day),
+        end: LocalDate.fromEpochDay(b.day),
+      );
+
+  Future<void> toggleDay(LocalDate day) => _db.transaction(() async {
+        final row = await _row(day);
+        await _set(day, row == null || row.deleted, row);
+      });
+
+  Future<void> markDay(LocalDate day) => _db.transaction(() async {
+        final row = await _row(day);
+        if (row == null || row.deleted) await _set(day, true, row);
+      });
+
+  Future<void> addRange(LocalDate start, LocalDate end) => _db.transaction(() async {
+        for (var d = start; !d.isAfter(end); d = d.addDays(1)) {
+          final row = await _row(d);
+          if (row == null || row.deleted) await _set(d, true, row);
         }
-        keep.add(r.id!);
-        if (existing[r.id] != r) {
-          await (_db.update(_db.periods)..where((t) => t.id.equals(r.id!))).write(
-            PeriodsCompanion(
-              startDay: Value(r.start.epochDay),
-              endDay: Value(r.end.epochDay),
-              updatedAt: Value(now),
-            ),
-          );
-        }
-      }
-      for (final id in existing.keys.where((id) => !keep.contains(id))) {
-        await (_db.update(_db.periods)..where((t) => t.id.equals(id))).write(
-          PeriodsCompanion(deletedAt: Value(now), updatedAt: Value(now)),
-        );
-      }
-    });
+      });
+
+  Future<PeriodDayRow?> _row(LocalDate day) =>
+      (_db.select(_db.periodDays)..where((t) => t.day.equals(day.epochDay)))
+          .getSingleOrNull();
+
+  Future<void> _set(LocalDate day, bool active, PeriodDayRow? existing) async {
+    final hlc = _db.tick();
+    final id = existing?.id ?? _db.recordId('period_day|${day.epochDay}');
+    await _db.into(_db.periodDays).insertOnConflictUpdate(PeriodDaysCompanion.insert(
+          id: id,
+          day: day.epochDay,
+          hlc: hlc.toString(),
+          deleted: Value(!active),
+        ));
+    await _db.enqueue(RecordKind.periodDay, id, hlc);
   }
 }
 
@@ -130,53 +125,73 @@ class EntryRepository {
     return q.watch().map((rows) => [for (final r in rows) LocalDate.fromEpochDay(r.day)]);
   }
 
-  /// Replaces the values logged for [category] on [day].
-  Future<void> setValues(LocalDate day, Category category, Set<String> values) async {
+  /// Replaces the values logged for [category] on [day]. Rows are keyed by
+  /// (day, category, value): removing and re-adding a value reuses its row.
+  Future<void> setValues(LocalDate day, Category category, Set<String> values) =>
+      _db.transaction(() async {
+        final rows = await (_db.select(_db.entries)
+              ..where((t) => t.day.equals(day.epochDay) & t.category.equals(category.name)))
+            .get();
+        final byValue = {for (final r in rows) r.value: r};
+        for (final r in rows) {
+          final active = r.deletedAt == null;
+          if (active && !values.contains(r.value)) await _write(r, deleted: true);
+          if (!active && values.contains(r.value)) await _write(r, deleted: false);
+        }
+        for (final v in values.where((v) => !byValue.containsKey(v))) {
+          await _insert(day, category, v);
+        }
+      });
+
+  /// Sets the day's note; empty text removes it.
+  Future<void> setNote(LocalDate day, String text) => _db.transaction(() async {
+        final trimmed = text.trim();
+        final row = await (_db.select(_db.entries)
+              ..where((t) =>
+                  t.day.equals(day.epochDay) &
+                  t.category.equals(Category.note.name) &
+                  t.value.equals(_noteValue)))
+            .getSingleOrNull();
+        if (row == null) {
+          if (trimmed.isNotEmpty) await _insert(day, Category.note, _noteValue, extras: trimmed);
+          return;
+        }
+        if (trimmed.isEmpty) {
+          if (row.deletedAt == null) await _write(row, deleted: true);
+        } else if (row.deletedAt != null || row.extras != trimmed) {
+          await _write(row, deleted: false, extras: Value(trimmed));
+        }
+      });
+
+  static const _noteValue = 'text';
+
+  Future<void> _insert(LocalDate day, Category category, String value, {String? extras}) async {
     final now = DateTime.now();
-    await _db.transaction(() async {
-      final current = await (_active()
-            ..where((t) => t.day.equals(day.epochDay) & t.category.equals(category.name)))
-          .get();
-      final have = {for (final r in current) r.value: r};
-      for (final r in current.where((r) => !values.contains(r.value))) {
-        await (_db.update(_db.entries)..where((t) => t.id.equals(r.id))).write(
-          EntriesCompanion(deletedAt: Value(now), updatedAt: Value(now)),
-        );
-      }
-      for (final v in values.where((v) => !have.containsKey(v))) {
-        await _db.into(_db.entries).insert(EntriesCompanion.insert(
-              id: _uuid.v4(),
-              day: day.epochDay,
-              category: category.name,
-              value: v,
-              createdAt: now,
-              updatedAt: now,
-            ));
-      }
-    });
+    final hlc = _db.tick();
+    final id = _db.recordId('entry|${day.epochDay}|${category.name}|$value');
+    await _db.into(_db.entries).insert(EntriesCompanion.insert(
+          id: id,
+          day: day.epochDay,
+          category: category.name,
+          value: value,
+          extras: Value(extras),
+          createdAt: now,
+          updatedAt: now,
+          hlc: Value(hlc.toString()),
+        ));
+    await _db.enqueue(RecordKind.entry, id, hlc);
   }
 
-  Future<void> setNote(LocalDate day, String text) async {
+  Future<void> _write(EntryRow r, {required bool deleted, Value<String?> extras = const Value.absent()}) async {
     final now = DateTime.now();
-    await _db.transaction(() async {
-      await (_db.update(_db.entries)
-            ..where((t) =>
-                t.day.equals(day.epochDay) &
-                t.category.equals(Category.note.name) &
-                t.deletedAt.isNull()))
-          .write(EntriesCompanion(deletedAt: Value(now), updatedAt: Value(now)));
-      if (text.trim().isNotEmpty) {
-        await _db.into(_db.entries).insert(EntriesCompanion.insert(
-              id: _uuid.v4(),
-              day: day.epochDay,
-              category: Category.note.name,
-              value: 'text',
-              extras: Value(text.trim()),
-              createdAt: now,
-              updatedAt: now,
-            ));
-      }
-    });
+    final hlc = _db.tick();
+    await (_db.update(_db.entries)..where((t) => t.id.equals(r.id))).write(EntriesCompanion(
+      deletedAt: Value(deleted ? now : null),
+      updatedAt: Value(now),
+      extras: extras,
+      hlc: Value(hlc.toString()),
+    ));
+    await _db.enqueue(RecordKind.entry, r.id, hlc);
   }
 }
 
@@ -254,13 +269,57 @@ class SettingsRepository {
   Future<void> remove(Iterable<String> keys) =>
       (_db.delete(_db.settings)..where((t) => t.key.isIn(keys))).go();
 
-  Future<void> setAll(Map<String, String> values) => _db.batch((b) {
+  /// Setting keys that stay on this device: never synced or exported.
+  static bool isDeviceOnly(String key) => key.startsWith('lock_');
+
+  Future<void> setAll(Map<String, String> values) => _db.transaction(() async {
         for (final e in values.entries) {
-          b.insert(
-            _db.settings,
-            SettingsCompanion.insert(key: e.key, value: e.value),
-            mode: InsertMode.insertOrReplace,
-          );
+          final hlc = _db.tick();
+          await _db.into(_db.settings).insert(
+                SettingsCompanion.insert(key: e.key, value: e.value, hlc: Value(hlc.toString())),
+                mode: InsertMode.insertOrReplace,
+              );
+          if (!isDeviceOnly(e.key)) await _db.enqueue(RecordKind.setting, e.key, hlc);
         }
       });
+}
+
+/// Wrong-PIN count and block time, stored in device-local metadata so a
+/// restart doesn't reset them. Never synced or exported.
+class LockoutStore {
+  LockoutStore(this._db);
+  final AppDatabase _db;
+
+  static const _failures = 'lock_failures';
+  static const _until = 'lock_blocked_until';
+
+  Future<({int failures, DateTime? blockedUntil})> load() async {
+    final rows = await (_db.select(_db.localMeta)..where((t) => t.key.isIn([_failures, _until]))).get();
+    final m = {for (final r in rows) r.key: r.value};
+    final until = int.tryParse(m[_until] ?? '');
+    return (
+      failures: int.tryParse(m[_failures] ?? '') ?? 0,
+      blockedUntil: until == null ? null : DateTime.fromMillisecondsSinceEpoch(until),
+    );
+  }
+
+  /// Records a wrong PIN at [now]; returns when entry is allowed again.
+  Future<DateTime?> recordFailure(DateTime now) async {
+    final failures = (await load()).failures + 1;
+    final delay = Lockout.delayAfter(failures);
+    final until = delay == Duration.zero ? null : now.add(delay);
+    await _db.batch((b) {
+      b.insert(_db.localMeta, LocalMetaCompanion.insert(key: _failures, value: '$failures'),
+          mode: InsertMode.insertOrReplace);
+      if (until != null) {
+        b.insert(_db.localMeta,
+            LocalMetaCompanion.insert(key: _until, value: '${until.millisecondsSinceEpoch}'),
+            mode: InsertMode.insertOrReplace);
+      }
+    });
+    return until;
+  }
+
+  Future<void> reset() =>
+      (_db.delete(_db.localMeta)..where((t) => t.key.isIn([_failures, _until]))).go();
 }

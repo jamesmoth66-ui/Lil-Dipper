@@ -56,6 +56,11 @@ Related documents:
 
 ## 4. What needs fixing (bugs and weaknesses found)
 
+> **Update, M5 (0.2.0):**
+> - **Fixed:** F1 (sqlite3mc encryption at rest, key in the OS keystore, existing installs migrated in place), F2 (backups are now encrypted `.ldbackup` files), F3 (the PIN hash now sits inside the encrypted database), F4 (persistent, escalating lockout), F5 (notifications initialised for iOS, macOS and Windows), F6 (a "today" provider that refreshes at midnight and on resume), F7 (period days replace ranges), F8 (rows are keyed by day, category and value, so toggling reuses a row), F9 (an HLC per setting) and F10 (import merges by HLC).
+> - **Partly fixed:** F11, with an in-app cover while the app isn't in front on every platform. A native iOS snapshot blur is still to come.
+> - **Open:** F12–F14.
+
 | # | Finding | Severity | Evidence |
 |---|---|---|---|
 | F1 | **Health data stored unencrypted at rest.** The PIN or biometric lock only gates the UI. Anyone with file access (a rooted or backed-up device, or adb on debug builds) can read every entry. | High | [V] `drift_flutter` with default SQLite and no key |

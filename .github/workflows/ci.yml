@@ -2,11 +2,16 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'm*/**']
+  workflow_dispatch:
   pull_request:
 
+env:
+  FLUTTER_VERSION: '3.50.3'
+
 jobs:
-  app:
+  # Analyse, test, and build the Android APK.
+  android:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -19,7 +24,7 @@ jobs:
           java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.3'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
       - run: flutter pub get
@@ -32,3 +37,40 @@ jobs:
         with:
           name: lil-dipper-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
+
+  # Windows desktop build (the runner image includes Visual Studio).
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/encrypted_db_test.dart
+      - run: flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lil-dipper-windows
+          path: app/build/windows/x64/runner/Release/
+
+  # iOS compile check only: unsigned, not installable.
+  ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign

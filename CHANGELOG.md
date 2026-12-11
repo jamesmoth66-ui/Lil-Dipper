@@ -1,6 +1,33 @@
 # Changelog
 
-## Unreleased: branch `m5/audit-architecture-design`
+## 0.2.0+2: M5 Foundation (branch `m5/audit-architecture-design`)
+
+- **Encryption at rest:**
+  - The database uses SQLite3MultipleCiphers with a random key in the OS keystore.
+  - Existing plaintext databases are encrypted in place on first launch, verified on Android 13 with v1 data preserved.
+  - The app refuses to run on an SQLite without encryption support.
+- **Schema v2:**
+  - Period days replace ranges.
+  - HLC version on entries and settings.
+  - An outbox and device-local metadata.
+  - Entries are unique per (day, category, value), so toggling reuses a row.
+  - The v1 → v2 migration has tests against a raw v1 database.
+- **Encrypted backups** (`.ldbackup`): XChaCha20-Poly1305 with an Argon2id passphrase key, derived off the UI thread with a progress dialog.
+  - Import now **merges** by HLC instead of replacing.
+  - Format 1 JSON files still import.
+- **Fixes:**
+  - The PIN lockout persists and escalates (F4).
+  - Notifications initialise on iOS, macOS and Windows (F5).
+  - "Today" refreshes at midnight and on resume (F6).
+  - An in-app privacy cover shows while the app is in the background (F11).
+  - A clear message appears if the database key is missing.
+- **Platforms:** `ios/` and `windows/` projects (Face ID usage text, window title).
+  - CI now builds Android, Windows and iOS (unsigned).
+  - CI runs on milestone branches.
+- **Dependencies:** added `cryptography`, `flutter_secure_storage`, `sqlite3` (sqlite3mc build hook) and `path`; removed `drift_flutter`.
+- **Tests:** 78 in total (+19).
+
+## Phase 1–3: audit, architecture and design (same branch)
 
 Phases 1–3 of the master directive. No changes to the shipping app's behaviour.
 

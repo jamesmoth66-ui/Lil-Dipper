@@ -29,7 +29,11 @@ flutter run -t lib/preview_main.dart --dart-define=LD_PHASE=luteal
 | `period_ranges_test.dart` | Mark, unmark, toggle; merge and split of period ranges; cycle day; cycle lengths |
 | `predictions_test.dart` | Weighted cycle length, spread, irregular flag, fallback, late periods, LH-confirmed ovulation |
 | `repositories_test.dart` | drift repositories against in-memory SQLite |
-| `backup_test.dart` | JSON round trip; invalid files rejected without changes; lock keys excluded |
+| `backup_test.dart` | Encrypted `.ldbackup` round trip with no plaintext leaks; wrong passphrase and tampered header rejected; merge keeps newer local edits; format 1 import; invalid files change nothing; lock keys excluded |
+| `encrypted_db_test.dart` | sqlite3mc is loaded; keyed files unreadable without or with the wrong key; legacy plaintext file encrypted in place with no data loss; drift executor writes encrypted |
+| `migration_test.dart` | A real v1 database (raw SQL) upgrades to v2: ranges become days, churned duplicates collapse, notes kept, old table preserved; later edits get newer HLCs and reuse rows |
+| `hlc_test.dart` | Text order matches clock order; monotonic under stalled or backwards wall time; receive; future-skew clamp; tie-break; 500-step two-device fuzz |
+| `lockout_test.dart` | Escalating delays; failure count persists in the database and resets |
 | `reminder_plan_test.dart` | Daily roll-over, period reminders, skipped while late |
 | `pin_hash_test.dart` | PBKDF2 RFC 7914 vector; verify |
 | `widget_test.dart` | Onboarding, tab switching, Settings rows (stubbed providers) |

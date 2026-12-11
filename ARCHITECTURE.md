@@ -208,10 +208,10 @@ See [TESTING.md](TESTING.md):
 | D3 | No third-party analytics, attribution or ad SDKs | Accepted |
 | D4 | Flutter | Accepted (implemented) |
 | D5 | Crash reporting: **none in private releases**; opt-in, EU-hosted, scrubbed reporting reconsidered before public release | Proposed |
-| D6 | **Encrypt the database at rest (sqlite3mc)**: mandatory | Proposed |
+| D6 | **Encrypt the database at rest (sqlite3mc)**: mandatory | **Implemented (M5)** |
 | D7 | Backend: Supabase London behind `SyncTransport` | Proposed |
-| D8 | E2EE: libsodium (`sodium`), per-account DEK wrapped per device and by a recovery code | Proposed |
-| D9 | Schema v2: period days, HLC versions, outbox | Proposed |
+| D8 | E2EE: per-account DEK wrapped per device and by a recovery code. Primitives XChaCha20-Poly1305, Argon2id, X25519 via the pure-Dart `cryptography` package (libsodium builds failed on Windows; see SECURITY.md) | Accepted (revised M5) |
+| D9 | Schema v2: period days, HLC versions, outbox | **Implemented (M5)**: the `device_id` column is folded into the HLC node; the old `periods` table is kept read-only as a safety net |
 | D10 | Willow as code-drawn CustomPainter (no Rive/Lottie dependency) | Proposed |
 | D11 | Own Meeus moon/zodiac implementation (no AGPL ephemeris) | Proposed (prototype verified) |
 | D12 | Fonts bundled (Fraunces + Inter, OFL); never fetched at runtime | Proposed |

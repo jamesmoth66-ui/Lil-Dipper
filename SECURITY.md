@@ -31,16 +31,21 @@ All of this is **special-category health data**.
 | Control | State |
 |---|---|
 | App lock (PBKDF2-SHA256, 60k iterations, constant-time compare, biometric option) | ✓ Implemented |
-| FLAG_SECURE (Android screenshots and app switcher) | ✓ Implemented, Android only |
+| FLAG_SECURE (Android screenshots and app switcher) | ✓ Implemented (Android). Other platforms get an in-app cover while the app is not in front (M5). |
 | Discreet notification text | ✓ Implemented |
 | Lock settings never exported | ✓ Implemented |
-| Encryption at rest | ✗ **Missing (F1, high)** |
-| Encrypted backups | ✗ **Plaintext JSON (F2, high)** |
-| Offline brute force of the PIN | ✗ Possible because of F1 (F3) |
-| Persistent lockout counter | ✗ In memory (F4) |
-| iOS/Windows privacy screen | ✗ Not yet (F11) |
+| Encryption at rest | ✓ **M5:** SQLite3MultipleCiphers (ChaCha20-Poly1305 default cipher) with a random 256-bit key in the OS keystore (`flutter_secure_storage`). Plaintext v1 files are encrypted in place on first launch, with a verified copy kept until the encrypted file checks out. The app refuses to open a database without encryption support. |
+| Encrypted backups | ✓ **M5:** `.ldbackup` = gzip JSON sealed with XChaCha20-Poly1305. The key comes from the passphrase via Argon2id (19 MiB, 2 passes, run off the UI thread), and the header is authenticated. Old plaintext files can still be imported. |
+| Offline brute force of the PIN | ✓ Mitigated: the hash is inside the encrypted database, so an attacker first needs the keystore key. |
+| Persistent lockout counter | ✓ **M5:** stored in device-local metadata; 30 s after 5 failures, doubling up to 1 h |
+| iOS/Windows privacy screen | ◐ In-app cover when inactive (M5); native iOS snapshot blur still to do |
 | Sensitive data in logs | ✓ None found. The only `debugPrint` is a reminder error with no health data. |
 | Signing key | ✓ Outside the repo and git-ignored. ⚠ **No backup yet: the owner must back it up.** |
+
+**Crypto library note (M5).** The design named libsodium (the `sodium` package). Its Flutter build compiles libsodium from source with autotools, which fails when cross-compiling Android on Windows without MSYS2. So M5 uses the pure-Dart [`cryptography`](https://pub.dev/packages/cryptography) package for the same primitives (XChaCha20-Poly1305, Argon2id, and X25519 for sync). Trade-offs:
+- Pure Dart has no native build risk and runs the same on every platform.
+- It is not independently audited, and it makes no constant-time guarantees. That is acceptable for this threat model: no remote attacker can observe timing on the device.
+- Revisit before a public release (switch to `sodium` once its build works in CI on all three platforms).
 
 ## 4. Mandatory controls (proposed, M5–M6)
 

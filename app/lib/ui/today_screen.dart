@@ -15,7 +15,7 @@ class TodayScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final today = LocalDate.today();
+    final today = ref.watch(todayProvider);
     final periods = ref.watch(periodsProvider).value ?? const [];
     final log = ref.watch(dayLogProvider(today)).value;
     final text = Theme.of(context).textTheme;
