@@ -50,8 +50,22 @@ Optional, depending on what the target turns out to be:
    & "<BlueStacks dir>\HD-Adb.exe" -s 127.0.0.1:5555 shell pm path org.iggymedia.periodtracker
    # adb pull each listed path into .local/targets/flo-android-<version>/
    ```
-7. Clone the repo: `git clone https://github.com/jamesmoth66-ui/Lil-Dipper`.
-8. Verify: in Claude, ask for a REA `binary_session` check. The `ghidra` candidate must report `available`, and the Android tools (`inspect_android_package` etc.) must no longer report `provider_missing`.
+7. App development (Flutter, no Android Studio needed):
+   - Flutter 3.50.3 stable: get the Windows zip from <https://docs.flutter.dev/release/archive>, check its SHA-256 against Google's published value, and extract it to `<tools>\flutter`.
+   - Android command-line tools from <https://developer.android.com/studio#command-tools>, extracted to `<tools>\android-sdk\cmdline-tools\latest`.
+   - Install the SDK packages with the Android CLI (`sdkmanager` now forwards to it):
+     ```powershell
+     & "<tools>\android-sdk\cmdline-tools\latest\bin\android.exe" --sdk=<tools>\android-sdk sdk install platform-tools platforms/android-36 platforms/android-37.0 build-tools/37.0.0 ndk/28.2.13676358
+     ```
+   - Set `ANDROID_HOME=<tools>\android-sdk`, and add `<tools>\flutter\bin` and `<tools>\android-sdk\platform-tools` to the user PATH. Then run `flutter doctor`; the Android toolchain should show ✓.
+   - Run on BlueStacks (Android 13 instance with ADB on):
+     ```powershell
+     cd app; flutter build apk --debug --target-platform android-x64
+     adb connect 127.0.0.1:5555; adb install -r build\app\outputs\flutter-apk\app-debug.apk
+     ```
+     Use the SDK's `adb`, not BlueStacks' bundled `HD-Adb.exe`, which is an older version and they conflict. Debug builds turn off Impeller because BlueStacks renders it black.
+8. Clone the repo: `git clone https://github.com/jamesmoth66-ui/Lil-Dipper`.
+9. Verify: in Claude, ask for a REA `binary_session` check. The `ghidra` candidate must report `available`, and the Android tools (`inspect_android_package` etc.) must no longer report `provider_missing`.
 
 ## Local-only locations (never commit)
 
