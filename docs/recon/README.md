@@ -11,12 +11,17 @@ The goal is to understand the Flo app's features, user flows, data model, platfo
 | Package inventory (manifest, permissions, components, SDKs) | Done | [01-manifest-and-features.md](01-manifest-and-features.md) |
 | Technology stack (Kotlin/Java, React Native, Flutter, native libs) | First pass | Native Kotlin/Java app; see log |
 | Feature map and user flows | First pass | Feature map from component names in 01; user flows not started |
-| Data model | Not started | |
-| Network / API surface | Not started | |
+| Code structure | First pass | [02-code-structure.md](02-code-structure.md) |
+| Data model | Started | Prediction model done (02); logged-data model next |
+| Network / API surface | Started | Hosts and prediction endpoints in 02 |
 
 ## Log
 
 Newest entries first. Each entry gives the date, what was examined, the method used and what was found.
+
+### 2026-12-11: code structure, predictions, server-driven UI
+- Loaded the full APK in JADX with a 3 GB heap (48,145 top-level classes, about 30 s to load).
+- Key findings: predictions are computed on the server (`v3/estimations/*` on `api.owhealth.com`) and only cached in the app. Much of the UI is server-driven JSON (`core.ui.constructor`). Details are in [02-code-structure.md](02-code-structure.md).
 
 ### 2026-12-11: manifest and feature map
 - The full APK ran out of memory in JADX (1.5 GB heap on a 5.9 GB machine). Workaround: an analysis copy containing only the manifest and resource table (`.local/work/`). I raised `REA_JADX_HEAP_MIB` to 3072 for the code work; it takes effect at the next Claude restart.
