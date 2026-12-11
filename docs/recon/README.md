@@ -12,12 +12,18 @@ The goal is to understand the Flo app's features, user flows, data model, platfo
 | Technology stack (Kotlin/Java, React Native, Flutter, native libs) | First pass | Native Kotlin/Java app; see log |
 | Feature map and user flows | First pass | Feature map from component names in 01; user flows not started |
 | Code structure | First pass | [02-code-structure.md](02-code-structure.md) |
-| Data model | Started | Prediction model done (02); logged-data model next |
-| Network / API surface | Started | Hosts and prediction endpoints in 02 |
+| Data model | First pass | Predictions (02); logged data and sync in [03-data-model-and-sync.md](03-data-model-and-sync.md) |
+| Network / API surface | First pass | Hosts, 91 endpoint paths and OHTTP privacy routing in 03 |
 
 ## Log
 
 Newest entries first. Each entry gives the date, what was examined, the method used and what was found.
+
+### 2026-12-11: logged-data model, sync, API surface
+- Core user data is a Realm schema built around **cycles** and **point events**: every logged item has a category/subcategory, a value and a JSON extras bag. Sync works by sending changed objects and deletion records.
+- There are 91 API paths across `api.owhealth.com` and related hosts.
+- **`libapprelay.so` identified:** native Oblivious HTTP encapsulation, used with a Cloudflare relay to hide the user's IP from Flo.
+- Details are in [03-data-model-and-sync.md](03-data-model-and-sync.md).
 
 ### 2026-12-11: code structure, predictions, server-driven UI
 - Loaded the full APK in JADX with a 3 GB heap (48,145 top-level classes, about 30 s to load).
