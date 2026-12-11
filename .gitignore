@@ -1,0 +1,32 @@
+# Local-only working area: targets, Ghidra projects, evidence, decompiled output
+.local/
+
+# Original application binaries and anything extracted from them
+*.apk
+*.apks
+*.xapk
+*.aab
+*.ipa
+*.dex
+*.so
+*.gpr
+*.rep/
+*.gzf
+
+# Secrets and machine-specific config
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+
+# Tooling
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db
