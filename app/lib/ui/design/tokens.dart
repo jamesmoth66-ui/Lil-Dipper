@@ -1,0 +1,93 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Lil Dipper design tokens (proposal v1). See UI_DESIGN_SYSTEM.md.
+/// Components read these instead of raw hex values.
+class LdColors {
+  LdColors._();
+
+  // Core botanical palette.
+  static const deepBotanical = Color(0xFF1F3A2E);
+  static const sage = Color(0xFF8FA98A);
+  static const moss = Color(0xFF6E7F4E);
+  static const bark = Color(0xFF5B4636);
+  static const cream = Color(0xFFF5F0E6);
+  static const riverSlate = Color(0xFF4F6670);
+  static const amber = Color(0xFFC08A3E);
+  static const lavender = Color(0xFF9A8FB5);
+  static const twilight = Color(0xFF1A2340);
+
+  // Functional colours. Period and fertile marks move away from clinical
+  // red/pink to warm terracotta and sage-teal while staying distinguishable
+  // for common colour-vision deficiencies (always paired with shape/text).
+  static const period = Color(0xFFB4533C);
+  static const periodPredicted = Color(0xFFE9C3B6);
+  static const fertile = Color(0xFF3F8A7A);
+  static const fertileSoft = Color(0xFFCFE3DC);
+  static const ovulation = Color(0xFF2E6B5C);
+
+  // Surfaces.
+  static const surfaceLight = cream;
+  static const surfaceDark = Color(0xFF151B17);
+  static const inkLight = Color(0xFF22261F);
+  static const inkDark = Color(0xFFEDE8DC);
+}
+
+class LdSpace {
+  LdSpace._();
+  static const xs = 4.0, sm = 8.0, md = 12.0, lg = 16.0, xl = 24.0, xxl = 32.0;
+}
+
+class LdRadius {
+  LdRadius._();
+  static const card = 20.0, chip = 14.0, sheet = 28.0;
+}
+
+/// Typography: an editorial serif for display moments, a clean sans for
+/// everything functional, tabular figures for cycle numbers. Until the
+/// proposed fonts (Fraunces + Inter, both SIL OFL) are bundled, the system
+/// serif and sans stand in.
+class LdType {
+  LdType._();
+  static const serifFamily = 'serif';
+
+  static TextStyle display(Color c) => TextStyle(
+    fontFamily: serifFamily,
+    fontSize: 30,
+    height: 1.15,
+    color: c,
+    letterSpacing: -0.3,
+  );
+  static TextStyle title(Color c) =>
+      TextStyle(fontFamily: serifFamily, fontSize: 20, height: 1.25, color: c);
+  static TextStyle label(Color c) => TextStyle(
+    fontSize: 12,
+    height: 1.3,
+    letterSpacing: 1.1,
+    fontWeight: FontWeight.w600,
+    color: c,
+  );
+  static TextStyle body(Color c) =>
+      TextStyle(fontSize: 15, height: 1.45, color: c);
+  static TextStyle number(Color c) => TextStyle(
+    fontSize: 44,
+    height: 1,
+    fontWeight: FontWeight.w300,
+    color: c,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+}
+
+ThemeData ldTheme(Brightness b) {
+  final dark = b == Brightness.dark;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: LdColors.sage,
+    brightness: b,
+    surface: dark ? LdColors.surfaceDark : LdColors.surfaceLight,
+    primary: dark ? const Color(0xFFA9C4A2) : LdColors.deepBotanical,
+  );
+  return ThemeData(
+    colorScheme: scheme,
+    useMaterial3: true,
+    scaffoldBackgroundColor: scheme.surface,
+  );
+}

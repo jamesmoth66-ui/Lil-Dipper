@@ -1,0 +1,128 @@
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+import 'willow_painter.dart';
+
+/// Lets callers release a leaf (e.g. after logging) without rebuilding.
+class WillowController extends ChangeNotifier {
+  void dropLeaf() => notifyListeners();
+}
+
+/// The animated willow scene. Animates at up to 30 fps while visible and
+/// stops entirely when the platform asks for reduced motion; then a single
+/// still frame is drawn and logging confirmation is a static ripple.
+class WillowView extends StatefulWidget {
+  const WillowView({
+    super.key,
+    required this.season,
+    required this.moonElongation,
+    this.atmosphere = Atmosphere.still,
+    this.controller,
+    this.onMoonTap,
+    this.semanticLabel,
+  });
+
+  final double season;
+  final double moonElongation;
+  final Atmosphere atmosphere;
+  final WillowController? controller;
+  final VoidCallback? onMoonTap;
+  final String? semanticLabel;
+
+  @override
+  State<WillowView> createState() => _WillowViewState();
+}
+
+class _WillowViewState extends State<WillowView>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_onTick);
+  double _time = 0;
+  Duration _lastFrame = Duration.zero;
+  final _drops = <LeafDrop>[];
+  Rect _moonRect = Rect.zero;
+  int _strandSeed = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller?.addListener(_onDrop);
+  }
+
+  @override
+  void didUpdateWidget(WillowView old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller?.removeListener(_onDrop);
+      widget.controller?.addListener(_onDrop);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduce && _ticker.isActive) _ticker.stop();
+    if (!reduce && !_ticker.isActive) _ticker.start();
+  }
+
+  void _onTick(Duration elapsed) {
+    // Throttle to ~30 fps: plenty for slow natural motion, half the work.
+    if (elapsed - _lastFrame < const Duration(milliseconds: 33)) return;
+    _lastFrame = elapsed;
+    setState(() {
+      _time = elapsed.inMicroseconds / 1e6;
+      _drops.removeWhere((d) => d.endsAt < _time);
+    });
+  }
+
+  void _onDrop() {
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    setState(() {
+      _strandSeed = (_strandSeed + 17) % 72;
+      // With reduced motion, show the ripple only (no falling movement).
+      _drops.add(
+        LeafDrop(
+          _strandSeed,
+          reduce ? _time - LeafDrop.fallSeconds - 0.6 : _time,
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.controller?.removeListener(_onDrop);
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: widget.semanticLabel,
+      image: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTapUp: (d) {
+          if (widget.onMoonTap != null &&
+              _moonRect.inflate(24).contains(d.localPosition)) {
+            widget.onMoonTap!();
+          }
+        },
+        child: RepaintBoundary(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: WillowPainter(
+              season: widget.season,
+              time: _time,
+              moonElongation: widget.moonElongation,
+              atmosphere: widget.atmosphere,
+              drops: List.of(_drops),
+              moonRectOut: (r) => _moonRect = r,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
