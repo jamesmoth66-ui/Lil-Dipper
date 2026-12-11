@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lil_dipper/data/providers.dart';
 import 'package:lil_dipper/data/repositories.dart';
+import 'package:lil_dipper/domain/reminder_plan.dart';
+import 'package:lil_dipper/services/reminder_service.dart';
 import 'package:lil_dipper/main.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +16,7 @@ Widget app({required bool onboarded}) => ProviderScope(
         ),
         periodsProvider.overrideWith((ref) => Stream.value(const [])),
         positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
+        reminderServiceProvider.overrideWithValue(_NoReminders()),
         dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
         monthEntryDaysProvider.overrideWith((ref, month) => Stream.value(const <int>{})),
       ],
@@ -40,5 +43,16 @@ void main() {
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
     expect(find.text('No periods logged yet'), findsOneWidget);
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Goal'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('App lock'), 300);
+    expect(find.text('App lock'), findsOneWidget);
   });
+}
+
+class _NoReminders extends ReminderService {
+  @override
+  Future<void> apply(List<PlannedReminder> plans) async {}
 }

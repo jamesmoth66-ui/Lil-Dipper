@@ -190,6 +190,56 @@ class AppSettings {
   int get cycleLength => int.tryParse(_map['cycle_length'] ?? '') ?? 28;
   int get periodLength => int.tryParse(_map['period_length'] ?? '') ?? 5;
   Goal get goal => Goal.values.asNameMap()[_map['goal']] ?? Goal.track;
+
+  bool _flag(String key) => _map[key] == 'true';
+  ReminderTime _time(String key, ReminderTime fallback) =>
+      ReminderTime.tryParse(_map[key]) ?? fallback;
+
+  // Reminders
+  bool get remindPeriod => _flag('remind_period');
+  int get remindPeriodDaysBefore =>
+      int.tryParse(_map['remind_period_days'] ?? '') ?? 2;
+  ReminderTime get remindPeriodTime =>
+      _time('remind_period_time', const ReminderTime(9, 0));
+  bool get remindPill => _flag('remind_pill');
+  ReminderTime get remindPillTime =>
+      _time('remind_pill_time', const ReminderTime(21, 0));
+  bool get remindLog => _flag('remind_log');
+  ReminderTime get remindLogTime =>
+      _time('remind_log_time', const ReminderTime(20, 0));
+
+  // App lock (device-only, never exported)
+  bool get lockEnabled => _flag('lock_enabled') && lockPinHash != null;
+  bool get lockBiometric => _flag('lock_biometric');
+  String? get lockPinHash => _map['lock_pin_hash'];
+  String? get lockSalt => _map['lock_salt'];
+}
+
+/// A wall-clock time of day, stored as `HH:MM`.
+class ReminderTime {
+  const ReminderTime(this.hour, this.minute);
+  final int hour;
+  final int minute;
+
+  static ReminderTime? tryParse(String? s) {
+    final parts = s?.split(':');
+    if (parts == null || parts.length != 2) return null;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return ReminderTime(h, m);
+  }
+
+  @override
+  String toString() =>
+      '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReminderTime && other.hour == hour && other.minute == minute;
+
+  @override
+  int get hashCode => Object.hash(hour, minute);
 }
 
 class SettingsRepository {
@@ -200,6 +250,9 @@ class SettingsRepository {
       .select(_db.settings)
       .watch()
       .map((rows) => AppSettings({for (final r in rows) r.key: r.value}));
+
+  Future<void> remove(Iterable<String> keys) =>
+      (_db.delete(_db.settings)..where((t) => t.key.isIn(keys))).go();
 
   Future<void> setAll(Map<String, String> values) => _db.batch((b) {
         for (final e in values.entries) {

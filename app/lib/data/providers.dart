@@ -4,6 +4,9 @@ import '../core/local_date.dart';
 import '../domain/categories.dart';
 import '../domain/period_ranges.dart';
 import '../domain/predictions.dart';
+import '../domain/reminder_plan.dart';
+import '../services/reminder_service.dart';
+import 'backup.dart';
 import 'database.dart';
 import 'repositories.dart';
 
@@ -61,4 +64,15 @@ final predictionProvider = Provider<Prediction?>((ref) {
     ),
     LocalDate.today(),
   );
+});
+
+final backupServiceProvider = Provider((ref) => BackupService(ref.watch(databaseProvider)));
+
+final reminderServiceProvider = Provider((ref) => ReminderService());
+
+/// What should be scheduled right now; HomeShell applies changes.
+final reminderPlanProvider = Provider<List<PlannedReminder>>((ref) {
+  final settings = ref.watch(settingsProvider).value;
+  if (settings == null) return const [];
+  return planReminders(settings, ref.watch(predictionProvider), DateTime.now());
 });

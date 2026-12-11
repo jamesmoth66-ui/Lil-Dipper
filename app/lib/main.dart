@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'data/providers.dart';
 import 'ui/calendar_screen.dart';
 import 'ui/history_screen.dart';
+import 'ui/lock.dart';
 import 'ui/onboarding_screen.dart';
+import 'ui/settings_screen.dart';
 import 'ui/today_screen.dart';
 
 void main() {
@@ -35,33 +37,40 @@ class _Root extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ref.watch(settingsProvider).when(
-          data: (s) => s.onboarded ? const HomeShell() : const OnboardingScreen(),
+          data: (s) => s.onboarded
+              ? const LockGate(child: HomeShell())
+              : const OnboardingScreen(),
           loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
           error: (e, _) => Scaffold(body: Center(child: Text('Could not open data: $e'))),
         );
   }
 }
 
-class HomeShell extends StatefulWidget {
+class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
   @override
-  State<HomeShell> createState() => _HomeShellState();
+  ConsumerState<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends ConsumerState<HomeShell> {
   int _index = 0;
 
   static const _tabs = <({String label, IconData icon, Widget body})>[
     (label: 'Today', icon: Icons.today_outlined, body: TodayScreen()),
     (label: 'Calendar', icon: Icons.calendar_month_outlined, body: CalendarScreen()),
     (label: 'History', icon: Icons.insights_outlined, body: HistoryScreen()),
-    (
-      label: 'Settings',
-      icon: Icons.settings_outlined,
-      body: Center(child: Text('Settings: coming soon')),
-    ),
+    (label: 'Settings', icon: Icons.settings_outlined, body: SettingsScreen()),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    // Keep scheduled notifications in step with settings and predictions.
+    ref.listenManual(reminderPlanProvider,
+        (_, plans) => ref.read(reminderServiceProvider).apply(plans),
+        fireImmediately: true);
+  }
 
   @override
   Widget build(BuildContext context) {
