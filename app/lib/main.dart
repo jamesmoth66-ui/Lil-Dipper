@@ -1,7 +1,14 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'data/providers.dart';
+import 'ui/calendar_screen.dart';
+import 'ui/history_screen.dart';
+import 'ui/onboarding_screen.dart';
+import 'ui/today_screen.dart';
+
 void main() {
-  runApp(const LilDipperApp());
+  runApp(const ProviderScope(child: LilDipperApp()));
 }
 
 class LilDipperApp extends StatelessWidget {
@@ -16,8 +23,22 @@ class LilDipperApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF7A5AF8)),
         useMaterial3: true,
       ),
-      home: const HomeShell(),
+      home: const _Root(),
     );
+  }
+}
+
+/// Shows onboarding until it has been completed, then the main shell.
+class _Root extends ConsumerWidget {
+  const _Root();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(settingsProvider).when(
+          data: (s) => s.onboarded ? const HomeShell() : const OnboardingScreen(),
+          loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+          error: (e, _) => Scaffold(body: Center(child: Text('Could not open data: $e'))),
+        );
   }
 }
 
@@ -31,11 +52,15 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  static const _tabs = <({String label, IconData icon})>[
-    (label: 'Today', icon: Icons.today_outlined),
-    (label: 'Calendar', icon: Icons.calendar_month_outlined),
-    (label: 'History', icon: Icons.insights_outlined),
-    (label: 'Settings', icon: Icons.settings_outlined),
+  static const _tabs = <({String label, IconData icon, Widget body})>[
+    (label: 'Today', icon: Icons.today_outlined, body: TodayScreen()),
+    (label: 'Calendar', icon: Icons.calendar_month_outlined, body: CalendarScreen()),
+    (label: 'History', icon: Icons.insights_outlined, body: HistoryScreen()),
+    (
+      label: 'Settings',
+      icon: Icons.settings_outlined,
+      body: Center(child: Text('Settings: coming soon')),
+    ),
   ];
 
   @override
@@ -43,12 +68,7 @@ class _HomeShellState extends State<HomeShell> {
     final tab = _tabs[_index];
     return Scaffold(
       appBar: AppBar(title: Text(tab.label)),
-      body: Center(
-        child: Text(
-          '${tab.label}: coming soon',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      ),
+      body: tab.body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
