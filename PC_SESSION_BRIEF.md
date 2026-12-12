@@ -41,13 +41,16 @@ Check what's available and record it in `RECONNAISSANCE_REPORT.md` §4: `git --v
 `java -version`, `adb version`, Ghidra install path and version, jadx/apktool if present, Android
 Studio and emulator, and the reverse-engineering plugin and its skills.
 
-### Step 2: Ask the owner three questions (record answers in TECHNICAL_FINDINGS §1)
-1. Which device(s) is Flo on: Android, iPhone or both?
-2. Which Flo version? (Flo → Settings → About, or the store page.)
-3. Free or Premium?
+### Step 2: Record the known facts (TECHNICAL_FINDINGS §1)
+Flo is on iPhone (latest version, free tier). Ask the owner for the exact version number, and the BlueStacks
+Android version once installed. Read DECISION_LOG D-006 and D-007 for scope decisions already made.
 
-### Step 3: Android technical inspection (only if Flo is on Android)
-- Ask the owner to connect the phone with USB debugging enabled, then pull **their own installed** package:
+### Step 3: Android technical inspection via BlueStacks
+Known (DECISION_LOG D-007): the real Flo account is on an **iPhone** (latest version, **free** tier) and belongs
+to the owner's partner, who is the primary user. For Android, use **BlueStacks** on the PC:
+- Install Flo from Google Play inside BlueStacks, on a throwaway account with **made-up** data. Use this for
+  walkthrough section A (onboarding) too.
+- Enable ADB in BlueStacks settings (Advanced → Android Debug Bridge), `adb connect 127.0.0.1:<port shown>`, then pull the package:
   `adb shell pm path org.iggymedia.periodtracker`, then `adb pull <each path> documentation/recon/private/apk/`
   (it may be split APKs). Never download APKs from third-party sites.
 - Use jadx/apktool to fill in `TECHNICAL_FINDINGS.md` §3: permissions, min/target SDK, UI framework
@@ -63,13 +66,15 @@ then E, F, I, J, K, G, H, L, M. Section A (onboarding) only if the owner is happ
 account or the Android emulator.
 - Tell the owner exactly what to open and capture for one section at a time. Wait for their notes
   and screenshots (saved in `recon/private/<section>/`), then read them.
+- Confirm whose iPhone account is being walked through. If it is the partner's real account, she (or the owner,
+  with her consent) does the capturing. A fresh account shows empty states; a used one shows real ones, and both are useful. Collect her likes and dislikes about Flo (section M); they are key design input.
 - For each section, update:
   - `SCREEN_MAP.md`: one entry per screen using the template.
   - `USER_JOURNEYS.md`: step-by-step journeys.
   - `MASTER_FEATURE_INVENTORY.md`: change confirmed rows to `OBS` / `Observed`, delete rows that
     don't exist, add anything new, and write full detail cards for Critical and High priority features.
   - `RECONSTRUCTION_GAPS.md` and `INTEGRATION_MAP.md` where relevant.
-- Ask the owner to **request their Flo data export** early (Settings → privacy / download my data).
+- The Flo data export has **already been requested**. Confirm whose account it came from (DECISION_LOG D-007). If it is the partner's, it is her health data: keep it in `recon/private/`.
   When it arrives, analyse its **format only** and document the field structure in TECHNICAL_FINDINGS §4,
   for a future "import from Flo" feature.
 
