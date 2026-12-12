@@ -40,7 +40,7 @@ None. (Specialist workstreams defined in `AGENT_TASKS.md`; none spawned yet.)
 See `DECISION_LOG.md` — D-001 to D-004.
 
 ## Next actions (in order)
-1. Owner: PC setup (≈20 min) → pull branch `claude/elegant-keller-0dppx1`.
+1. Owner: on the PC, start Claude Code and give it `PC_SESSION_BRIEF.md`.
 2. Owner: Flo walkthrough sections A–C first (onboarding, home, cycle logging) — highest value.
 3. Claude (on PC): technical inspection; fold findings in; draft architecture options.
 

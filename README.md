@@ -23,3 +23,4 @@ Predictions are estimates. This app is not a medical device and must not be used
 | [RECONSTRUCTION_GAPS](documentation/RECONSTRUCTION_GAPS.md) | What can't or won't be reproduced |
 | [recon/FLO_WALKTHROUGH_CHECKLIST](documentation/recon/FLO_WALKTHROUGH_CHECKLIST.md) | Owner's guided inspection of Flo |
 | [recon/PC_SETUP](documentation/recon/PC_SETUP.md) | Moving work onto the Windows PC |
+| [PC_SESSION_BRIEF](PC_SESSION_BRIEF.md) | Hand-off brief for Claude Code on the owner's PC |
