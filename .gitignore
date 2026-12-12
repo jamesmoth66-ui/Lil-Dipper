@@ -1,0 +1,31 @@
+# Private reconnaissance material (owner's real health data, screenshots, APKs, Ghidra projects)
+documentation/recon/private/
+*.apk
+*.apks
+*.xapk
+*.ipa
+*.gpr
+*.rep/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.keystore
+*.jks
+*.mobileprovision
+
+# Dependencies / builds (for later phases)
+node_modules/
+dist/
+build/
+.expo/
+coverage/
