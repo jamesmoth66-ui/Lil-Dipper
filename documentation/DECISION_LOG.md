@@ -38,5 +38,5 @@ Format: ID · date · status (Proposed / Accepted / Superseded) · decision · a
 
 ## D-007 · 2026-12-12 · Accepted: Reconnaissance subjects
 - The owner's Flo install is **iPhone only, latest version, free tier**. Premium features are observable only from public sources (`PUB`).
-- The owner is not the primary user of Flo/the app. The **primary user is the owner's partner**: she supplies the likes/dislikes and, if her account is used, real-usage screens. **To confirm:** whether the iPhone Flo account (and the requested export) is hers or a fresh account of the owner's. If it is hers, her consent is needed for screenshots and the export, and everything stays in `recon/private/`.
+- The owner is not the primary user of Flo/the app. The **primary user is the owner's partner**: she supplies the likes/dislikes and, if her account is used, real-usage screens. **Confirmed 2026-12-12:** the iPhone Flo account and the requested export are **hers**, and she has consented to screenshots and use of the export for this project. Everything stays in `recon/private/`.
 - **Android inspection route:** install Flo from Google Play inside **BlueStacks** on the PC, on a throwaway account with made-up data. This allows the onboarding walkthrough (section A) and static inspection of the package pulled with adb from that install. No third-party APK sites.

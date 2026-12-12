@@ -66,15 +66,15 @@ then E, F, I, J, K, G, H, L, M. Section A (onboarding) only if the owner is happ
 account or the Android emulator.
 - Tell the owner exactly what to open and capture for one section at a time. Wait for their notes
   and screenshots (saved in `recon/private/<section>/`), then read them.
-- Confirm whose iPhone account is being walked through. If it is the partner's real account, she (or the owner,
-  with her consent) does the capturing. A fresh account shows empty states; a used one shows real ones, and both are useful. Collect her likes and dislikes about Flo (section M); they are key design input.
+- The iPhone walkthrough uses the **partner's real account** (consent confirmed, D-007). The BlueStacks
+  throwaway account covers onboarding and empty states. Collect her likes and dislikes about Flo (section M); they are key design input.
 - For each section, update:
   - `SCREEN_MAP.md`: one entry per screen using the template.
   - `USER_JOURNEYS.md`: step-by-step journeys.
   - `MASTER_FEATURE_INVENTORY.md`: change confirmed rows to `OBS` / `Observed`, delete rows that
     don't exist, add anything new, and write full detail cards for Critical and High priority features.
   - `RECONSTRUCTION_GAPS.md` and `INTEGRATION_MAP.md` where relevant.
-- The Flo data export has **already been requested**. Confirm whose account it came from (DECISION_LOG D-007). If it is the partner's, it is her health data: keep it in `recon/private/`.
+- The Flo data export has **already been requested**. It is from the partner's account and she has consented (DECISION_LOG D-007). It is her health data: keep it in `recon/private/`.
   When it arrives, analyse its **format only** and document the field structure in TECHNICAL_FINDINGS §4,
   for a future "import from Flo" feature.
 
