@@ -167,3 +167,9 @@ revoke all on function public.push_records(jsonb), public.register_device(uuid, 
 grant execute on function public.push_records(jsonb), public.register_device(uuid, text, text),
   public.revoke_device(uuid), public.delete_account(), public.session_ok() to authenticated;
 revoke all on public.records, public.devices, public.wrapped_keys from anon;
+-- Explicit, minimal table access, so this works whether or not the project
+-- grants new tables to the API automatically. Writes to records and devices
+-- only happen through the functions above; RLS still limits every row.
+revoke all on public.records, public.devices, public.wrapped_keys from authenticated;
+grant select on public.records, public.devices to authenticated;
+grant select, insert, update on public.wrapped_keys to authenticated;

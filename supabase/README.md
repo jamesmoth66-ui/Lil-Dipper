@@ -10,6 +10,11 @@ The app's sync code is finished and tested against an in-memory server that has 
    - **Database password:** a strong one. Keep it in your password manager.
    - **Plan:** free. It pauses after 7 days with no activity; any sync wakes it up again.
 
+When the project is created, under **Data access**:
+- **Enable Data API:** on.
+- **Grant API access to new tables automatically:** off. The schema grants exactly what it needs.
+- **Enable RLS on new tables automatically:** on.
+
 ## 2. Apply the schema
 
 In the dashboard, open **SQL Editor** and run [`migrations/20261211000000_sync.sql`](migrations/20261211000000_sync.sql). With the Supabase CLI you can run `supabase db push` instead.
