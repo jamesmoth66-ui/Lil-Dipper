@@ -14,6 +14,8 @@ enum Category {
   // The user's own tags. Values are tag ids; names live in the
   // `custom_tags` setting so renaming never touches the log.
   tag('My tags'),
+  // Birth control pill. One value, 'taken'; pack setup lives in settings.
+  pill('Pill', single: true),
   note('Note', single: true);
 
   const Category(this.label, {this.single = false});
@@ -87,6 +89,9 @@ const Map<Category, List<CategoryOption>> categoryOptions = {
   Category.ovulationTest: [
     CategoryOption('negative', 'Negative'),
     CategoryOption('positive', 'Positive'),
+  ],
+  Category.pill: [
+    CategoryOption('taken', 'Pill taken'),
   ],
 };
 

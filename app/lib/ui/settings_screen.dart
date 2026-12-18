@@ -12,6 +12,7 @@ import '../core/pin_hash.dart';
 import '../data/backup.dart';
 import '../data/providers.dart';
 import '../data/repositories.dart';
+import '../domain/pill.dart';
 import '../services/file_share.dart';
 import '../services/web_push.dart';
 import '../sync/sync_providers.dart';
@@ -110,6 +111,62 @@ class SettingsScreen extends ConsumerWidget {
           },
         ),
 
+        header('Pill'),
+        SwitchListTile(
+          title: const Text('Track my pill'),
+          subtitle: const Text('Shows your pack on Today. Pill reminders skip pill-free days and days you have logged.'),
+          value: s.pillPack != null,
+          onChanged: (on) async {
+            if (!on) {
+              // Logged pills stay in the log; only the pack setup goes.
+              await repo().remove(['pill_pack_start', 'pill_active_days', 'pill_free_days']);
+              return;
+            }
+            final layout = await _pickPillLayout(context, null);
+            if (layout == null || !context.mounted) return;
+            final start = await _pickPackStart(context, LocalDate.today());
+            if (start == null) return;
+            await repo().setAll({
+              'pill_pack_start': '$start',
+              'pill_active_days': '${layout.active}',
+              'pill_free_days': '${layout.free}',
+            });
+          },
+        ),
+        if (s.pillPack case final pack?) ...[
+          ListTile(
+            contentPadding: const EdgeInsets.only(left: 32, right: 16),
+            title: const Text('Pack'),
+            subtitle: Text(pillLayoutLabel(pack.active, pack.free)),
+            onTap: () async {
+              final layout = await _pickPillLayout(context, (active: pack.active, free: pack.free));
+              if (layout == null) return;
+              // Keep today's place in the pack where it can be kept.
+              await repo().setAll({
+                'pill_pack_start': '${pack.dayOf(LocalDate.today())?.packStart ?? pack.start}',
+                'pill_active_days': '${layout.active}',
+                'pill_free_days': '${layout.free}',
+              });
+            },
+          ),
+          ListTile(
+            contentPadding: const EdgeInsets.only(left: 32, right: 16),
+            title: const Text('This pack started'),
+            trailing: Text(formatShort(pack.dayOf(LocalDate.today())?.packStart ?? pack.start)),
+            onTap: () async {
+              final start = await _pickPackStart(context, pack.dayOf(LocalDate.today())?.packStart ?? pack.start);
+              if (start != null) await repo().setAll({'pill_pack_start': '$start'});
+            },
+          ),
+          const ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.only(left: 32, right: 16),
+            leading: Icon(Icons.info_outline),
+            title: Text('If your pack has placebo pills you take every day, choose "A pill every day". '
+                'If you\'ve missed a pill, check your pill\'s leaflet or ask a pharmacist.'),
+          ),
+        ],
+
         header('Reminders'),
         if (kIsWeb)
           const ListTile(
@@ -147,7 +204,9 @@ class SettingsScreen extends ConsumerWidget {
         ],
         SwitchListTile(
           title: const Text('Daily pill'),
-          subtitle: Text('Every day at ${s.remindPillTime}'),
+          subtitle: Text(s.pillPack == null
+              ? 'Every day at ${s.remindPillTime}'
+              : 'Pill days at ${s.remindPillTime}, unless already logged'),
           value: s.remindPill,
           onChanged: (on) => toggleReminder('remind_pill', on),
         ),
@@ -484,6 +543,58 @@ class _BiometricTileState extends ConsumerState<_BiometricTile> {
           );
         },
       );
+}
+
+/// How a pack layout reads in Settings.
+String pillLayoutLabel(int active, int free) =>
+    pillPresets.where((p) => p.active == active && p.free == free).firstOrNull?.label ??
+    (free == 0 ? '$active pills, no break' : '$active pills, then ${days(free)} pill-free');
+
+typedef PillLayout = ({int active, int free});
+
+/// Pack layout: a preset, or custom pill and pill-free day counts.
+Future<PillLayout?> _pickPillLayout(BuildContext context, PillLayout? current) async {
+  const custom = (active: -1, free: -1);
+  final picked = await showDialog<PillLayout>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('Your pill pack'),
+      children: [
+        for (final p in pillPresets)
+          ListTile(
+            title: Text(p.label),
+            leading: Icon(current?.active == p.active && current?.free == p.free ? Icons.check : null),
+            onTap: () => Navigator.pop(context, (active: p.active, free: p.free)),
+          ),
+        ListTile(
+          title: const Text('Custom'),
+          leading: const Icon(Icons.tune),
+          onTap: () => Navigator.pop(context, custom),
+        ),
+      ],
+    ),
+  );
+  if (picked != custom || !context.mounted) return picked;
+  final active = await _pickNumber(context, 'Pills in a pack', current?.active ?? 21, 1, PillPack.maxActive,
+      unit: false);
+  if (active == null || !context.mounted) return null;
+  final free = await _pickNumber(context, 'Pill-free days', current?.free ?? 7, 0, PillPack.maxFree);
+  if (free == null) return null;
+  return (active: active, free: free);
+}
+
+/// The first day of the current pack, up to 120 days back.
+Future<LocalDate?> _pickPackStart(BuildContext context, LocalDate initial) async {
+  final today = LocalDate.today();
+  final first = today.addDays(-120);
+  final picked = await showDatePicker(
+    context: context,
+    helpText: 'When did this pack start?',
+    initialDate: (initial.isBefore(first) || initial.isAfter(today) ? today : initial).toDateTime(),
+    firstDate: first.toDateTime(),
+    lastDate: today.toDateTime(),
+  );
+  return picked == null ? null : LocalDate.fromDateTime(picked);
 }
 
 Future<int?> _pickNumber(BuildContext context, String title, int value, int min, int max,

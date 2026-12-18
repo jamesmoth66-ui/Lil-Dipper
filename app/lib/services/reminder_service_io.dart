@@ -81,7 +81,7 @@ class ReminderService {
     try {
       await _ensureInit();
       await _plugin.cancelAll();
-      for (final p in plans) {
+      for (final p in expandSkips(plans, DateTime.now())) {
         await _plugin.zonedSchedule(
           id: p.id,
           title: p.title,

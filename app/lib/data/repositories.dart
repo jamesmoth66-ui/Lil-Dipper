@@ -6,6 +6,7 @@ import '../core/local_date.dart';
 import '../domain/categories.dart';
 import '../domain/lockout.dart';
 import '../domain/period_ranges.dart';
+import '../domain/pill.dart';
 import 'database.dart';
 
 class PeriodRepository {
@@ -241,6 +242,10 @@ class AppSettings {
   }
 
   Map<String, String> get tagLabels => {for (final t in customTags) t.id: t.label};
+
+  /// The user's pill pack, or null when pill tracking is off.
+  PillPack? get pillPack =>
+      PillPack.tryParse(_map['pill_pack_start'], _map['pill_active_days'], _map['pill_free_days']);
 
   /// Temperature unit: 'f' for Fahrenheit, anything else Celsius.
   bool get fahrenheit => _map['temp_unit'] == 'f';

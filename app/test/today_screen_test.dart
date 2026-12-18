@@ -130,4 +130,42 @@ void main() {
     expect(find.textContaining('late'), findsWidgets);
     expect(find.text('THIS CYCLE'), findsNothing);
   });
+
+  testWidgets('pill card: Mark taken logs the pill, Undo removes it', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final now = LocalDate.today();
+    final entries = _Entries();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith((ref) => Stream.value(AppSettings({
+              'onboarded': 'true',
+              'pill_pack_start': '${now.addDays(-3)}',
+              'pill_active_days': '21',
+              'pill_free_days': '7',
+            }))),
+        periodsProvider.overrideWith((ref) => Stream.value(const [])),
+        positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
+        pillTakenDaysProvider.overrideWith((ref) => Stream.value(<int>{})),
+        dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
+        entryRepositoryProvider.overrideWithValue(entries),
+      ],
+      child: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(theme: ldTheme(Brightness.light), home: const Scaffold(body: TodayScreen())),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Mark taken'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Pill 4 of 21'), findsOneWidget);
+    await tester.tap(find.text('Mark taken'));
+    await tester.pumpAndSettle();
+    expect((entries.writes.last.$1, entries.writes.last.$2), (now, Category.pill));
+    expect(entries.writes.last.$3, {'taken'});
+    expect(find.text('Pill logged today'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(entries.writes.last.$2, Category.pill);
+    expect(entries.writes.last.$3, isEmpty);
+  });
 }

@@ -194,6 +194,7 @@ class _DayBodyState extends ConsumerState<_DayBody> {
     final goal = settings?.goal;
     final tags = settings?.customTags ?? const <CustomTag>[];
     final isPeriod = PeriodRanges.isPeriodDay(periods, widget.day);
+    final pillOn = settings?.pillPack != null;
     final scheme = Theme.of(context).colorScheme;
     if (log == null) {
       return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator()));
@@ -204,18 +205,21 @@ class _DayBodyState extends ConsumerState<_DayBody> {
         log.of(c).isNotEmpty ||
         _primary.contains(c) ||
         ((c == Category.ovulationTest || c == Category.temperature) && goal == Goal.conceive) ||
-        (c == Category.tag && tags.isNotEmpty);
+        (c == Category.tag && tags.isNotEmpty) ||
+        (c == Category.pill && pillOn);
 
     final sections = [
       Category.flow,
       Category.symptom,
       Category.mood,
       Category.feeling,
+      if (pillOn) Category.pill,
       Category.tag,
       Category.discharge,
       Category.ovulationTest,
       Category.temperature,
       Category.sex,
+      if (!pillOn) Category.pill,
     ];
 
     return SingleChildScrollView(

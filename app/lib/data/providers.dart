@@ -67,6 +67,14 @@ final positiveLhDaysProvider = StreamProvider<List<LocalDate>>(
       .watchDaysWith(Category.ovulationTest, 'positive'),
 );
 
+/// Epoch days with a pill logged as taken.
+final pillTakenDaysProvider = StreamProvider<Set<int>>(
+  (ref) => ref
+      .watch(entryRepositoryProvider)
+      .watchDaysWith(Category.pill, 'taken')
+      .map((days) => {for (final d in days) d.epochDay}),
+);
+
 /// Recomputed whenever periods, settings or LH tests change. Null until the
 /// first period is logged.
 /// Today's local date. Refreshes itself just after midnight; the app shell
@@ -106,6 +114,10 @@ final reminderPlanProvider = Provider<List<PlannedReminder>>((ref) {
   final now = DateTime.now();
   // Web: the service worker shows today's period reminder with the first push
   // of the day, so keep it in the plan even after its own time has passed.
+  // While the pill log loads, plan as if not taken: an extra reminder is
+  // better than a missing one.
+  final taken = ref.watch(pillTakenDaysProvider).value ?? const <int>{};
   return planReminders(settings, ref.watch(predictionProvider),
-      kIsWeb ? DateTime(now.year, now.month, now.day) : now);
+      kIsWeb ? DateTime(now.year, now.month, now.day) : now,
+      pillTaken: taken);
 });

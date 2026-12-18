@@ -21,8 +21,16 @@ Widget app({required bool onboarded, double scale = 1, Brightness brightness = B
   return ProviderScope(
     overrides: [
       settingsProvider.overrideWith(
-        (ref) => Stream.value(AppSettings({'onboarded': '$onboarded', 'goal': 'avoid'})),
+        (ref) => Stream.value(AppSettings({
+          'onboarded': '$onboarded',
+          'goal': 'avoid',
+          // Pill tracking on, so the pill card is checked too.
+          'pill_pack_start': '${today.addDays(-4)}',
+          'pill_active_days': '21',
+          'pill_free_days': '7',
+        })),
       ),
+      pillTakenDaysProvider.overrideWith((ref) => Stream.value({for (final d in [-4, -3, -1]) today.addDays(d).epochDay})),
       periodsProvider.overrideWith((ref) => Stream.value([
             PeriodRange(id: 'a', start: today.addDays(-40), end: today.addDays(-36)),
             PeriodRange(id: 'b', start: today.addDays(-12), end: today.addDays(-8)),

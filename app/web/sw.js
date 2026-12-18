@@ -69,6 +69,13 @@ async function dueNotifications() {
       // midnight), once per day.
       const ago = (nowMin - (h * 60 + m) + 1440) % 1440;
       const key = `${p.id}@${today}`;
+      // The day this occurrence belongs to: a 23:58 reminder seen at 00:05
+      // is yesterday's, a 00:02 one seen at 23:59 is tomorrow's.
+      const slotMin = h * 60 + m;
+      let occ = now;
+      if (ago <= LATE_MIN && slotMin > nowMin) occ = new Date(now.getTime() - 86400000);
+      else if (ago >= 1440 - EARLY_MIN && slotMin < nowMin) occ = new Date(now.getTime() + 86400000);
+      if (Array.isArray(p.skip) && p.skip.includes(ymd(occ))) continue;
       if ((ago <= LATE_MIN || ago >= 1440 - EARLY_MIN) && !shown[key]) {
         due.push(p);
         shown[key] = 1;

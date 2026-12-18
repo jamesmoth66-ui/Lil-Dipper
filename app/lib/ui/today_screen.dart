@@ -20,6 +20,7 @@ import 'design/day_mark.dart';
 import 'design/motion.dart';
 import 'design/phase_content.dart';
 import 'design/tokens.dart';
+import 'pill_card.dart';
 import 'theme.dart';
 import 'willow/willow_painter.dart';
 import 'willow/willow_view.dart';
@@ -107,6 +108,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     _confirm(wasOn ? 'Removed today from your period' : 'Period logged', undo: () => repo.toggleDay(day));
   }
 
+  Future<void> _togglePill(LocalDate day, bool wasTaken) async {
+    final entries = ref.read(entryRepositoryProvider);
+    LdHaptics.confirm();
+    await entries.setValues(day, Category.pill, wasTaken ? const {} : const {'taken'});
+    final when = day == ref.read(todayProvider) ? 'today' : 'for ${formatShort(day)}';
+    _confirm(
+      wasTaken ? 'Pill unlogged $when' : 'Pill logged $when',
+      undo: () => entries.setValues(day, Category.pill, wasTaken ? const {'taken'} : const {}),
+    );
+  }
+
   Future<void> _startedEarlier(LocalDate today) async {
     // Any day after the last recorded period, up to 90 days back.
     final lastEnd = PeriodRanges.sorted(ref.read(periodsProvider).value ?? const []).lastOrNull?.end;
@@ -135,6 +147,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final log = ref.watch(dayLogProvider(today)).value;
     final prediction = ref.watch(predictionProvider);
     final settings = ref.watch(settingsProvider).value;
+    // Null while loading, so the card never flashes "not logged".
+    final pillTaken = ref.watch(pillTakenDaysProvider).value;
     final goal = settings?.goal ?? Goal.track;
     final cycle = TodayCycle.of(periods, prediction, today);
     final moon = MoonDay.forLocalDay(today.toDateTime());
@@ -220,6 +234,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       onNotYet: () => setState(() => _TodayScreenState._lateDismissedOn = today),
                     ),
                   ),
+                ],
+                if ((settings?.pillPack, pillTaken) case (final pack?, final taken?)) ...[
+                  const SizedBox(height: LdSpace.lg),
+                  PillCard(pack: pack, today: today, taken: taken, onToggle: _togglePill),
                 ],
                 // A long gap since the last period isn't a cycle worth drawing.
                 if (cycle.current != null && today.daysSince(cycle.current!.start) < 75) ...[

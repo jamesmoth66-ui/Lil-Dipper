@@ -57,5 +57,7 @@ Map<String, Object?> planToJson(PlannedReminder p) => {
       'at': '${p.at.year.toString().padLeft(4, '0')}-${pad2(p.at.month)}-${pad2(p.at.day)}'
           'T${pad2(p.at.hour)}:${pad2(p.at.minute)}',
       'daily': p.daily,
+      // Read by sw.js; older service workers ignore it and remind anyway.
+      if (p.skip.isNotEmpty) 'skip': [for (final d in p.skip) '$d'],
     };
 

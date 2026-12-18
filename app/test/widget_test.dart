@@ -16,6 +16,7 @@ Widget app({required bool onboarded}) => ProviderScope(
         ),
         periodsProvider.overrideWith((ref) => Stream.value(const [])),
         positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
+        pillTakenDaysProvider.overrideWith((ref) => Stream.value(const <int>{})),
         reminderServiceProvider.overrideWithValue(_NoReminders()),
         dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
         monthEntryDaysProvider.overrideWith((ref, month) => Stream.value(const <int>{})),

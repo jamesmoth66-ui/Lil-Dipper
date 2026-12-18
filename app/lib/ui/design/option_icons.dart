@@ -32,6 +32,7 @@ IconData? optionIcon(Category c, String key) => switch ((c, key)) {
       (Category.ovulationTest, 'negative') => Icons.remove_circle_outline,
       (Category.sex, 'protected') => Icons.shield_outlined,
       (Category.sex, 'unprotected') => Icons.favorite_border,
+      (Category.pill, 'taken') => Icons.check_circle_outline,
       _ => null,
     };
 
@@ -46,6 +47,7 @@ IconData categoryIcon(Category c) => switch (c) {
       Category.feeling => Icons.park_outlined,
       Category.temperature => Icons.thermostat,
       Category.tag => Icons.sell_outlined,
+      Category.pill => Icons.medication_outlined,
       Category.note => Icons.edit_note,
     };
 
