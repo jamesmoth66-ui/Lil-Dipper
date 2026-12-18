@@ -6,9 +6,10 @@ import 'data/app_db.dart' show DatabaseLockedException, EncryptionUnavailableExc
 import 'data/local_reset.dart';
 import 'data/providers.dart';
 import 'sync/sync_providers.dart';
+import 'ui/design/motion.dart';
 import 'ui/design/tokens.dart';
 import 'ui/calendar_screen.dart';
-import 'ui/history_screen.dart';
+import 'ui/insights_screen.dart';
 import 'ui/lock.dart';
 import 'ui/onboarding_screen.dart';
 import 'ui/settings_screen.dart';
@@ -28,6 +29,17 @@ class LilDipperApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ldTheme(Brightness.light),
       darkTheme: ldTheme(Brightness.dark),
+      // On wide screens (desktop web, tablets) keep the phone-shaped column
+      // centred instead of stretching the willow and lists edge to edge.
+      builder: (context, child) => ColoredBox(
+        color: Theme.of(context).colorScheme.surface,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: child,
+          ),
+        ),
+      ),
       home: const _Root(),
     );
   }
@@ -122,7 +134,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   static const _tabs = <({String label, IconData icon, Widget body})>[
     (label: 'Today', icon: Icons.today_outlined, body: TodayScreen()),
     (label: 'Calendar', icon: Icons.calendar_month_outlined, body: CalendarScreen()),
-    (label: 'History', icon: Icons.insights_outlined, body: HistoryScreen()),
+    (label: 'Insights', icon: Icons.insights_outlined, body: InsightsScreen()),
     (label: 'Settings', icon: Icons.settings_outlined, body: SettingsScreen()),
   ];
 
@@ -165,10 +177,21 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     return Scaffold(
       // Today draws its own header over the willow scene.
       appBar: _index == 0 ? null : AppBar(title: Text(tab.label)),
-      body: tab.body,
+      body: AnimatedSwitcher(
+        duration: LdMotion.of(context, LdMotion.medium),
+        switchInCurve: LdMotion.curve,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: ScaleTransition(scale: Tween(begin: 0.985, end: 1.0).animate(anim), child: child),
+        ),
+        child: KeyedSubtree(key: ValueKey(_index), child: tab.body),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) {
+          if (i != _index) LdHaptics.select();
+          setState(() => _index = i);
+        },
         destinations: [
           for (final t in _tabs)
             NavigationDestination(icon: Icon(t.icon), label: t.label),

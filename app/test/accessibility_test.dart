@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lil_dipper/core/local_date.dart';
 import 'package:lil_dipper/data/providers.dart';
 import 'package:lil_dipper/data/repositories.dart';
+import 'package:lil_dipper/domain/categories.dart';
 import 'package:lil_dipper/domain/period_ranges.dart';
 import 'package:lil_dipper/domain/reminder_plan.dart';
 import 'package:lil_dipper/main.dart';
@@ -29,6 +30,11 @@ Widget app({required bool onboarded, double scale = 1, Brightness brightness = B
       positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
       dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
       monthEntryDaysProvider.overrideWith((ref, month) => Stream.value(const <int>{})),
+      // Cramps on the first days of both periods: Insights shows a pattern.
+      recentLogsProvider.overrideWith((ref) => Stream.value({
+            for (final d in [-40, -39, -12, -11])
+              today.addDays(d).epochDay: {Category.symptom: {'cramps'}, Category.mood: {'calm'}},
+          })),
       reminderServiceProvider.overrideWithValue(_NoReminders()),
     ],
     child: MediaQuery(
@@ -55,7 +61,7 @@ void main() {
       await tester.pumpWidget(app(onboarded: true, brightness: brightness));
       await tester.pumpAndSettle();
 
-      for (final tab in ['Today', 'Calendar', 'History', 'Settings']) {
+      for (final tab in ['Today', 'Calendar', 'Insights', 'Settings']) {
         await tester.tap(find.text(tab).last);
         await tester.pumpAndSettle();
         await checkGuidelines(tester);
@@ -79,9 +85,9 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(app(onboarded: true, scale: 2));
     await tester.pumpAndSettle();
-    for (final tab in ['Calendar', 'History', 'Settings', 'Today']) {
+    for (final tab in ['Calendar', 'Insights', 'Settings', 'Today']) {
       await tester.tap(find.byType(NavigationDestination).at(
-          ['Today', 'Calendar', 'History', 'Settings'].indexOf(tab)));
+          ['Today', 'Calendar', 'Insights', 'Settings'].indexOf(tab)));
       await tester.pumpAndSettle();
     }
     // Any RenderFlex overflow would have failed the test with an exception.

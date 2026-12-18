@@ -59,6 +59,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       Goal.avoid: 'Avoid pregnancy',
     };
     return Scaffold(
+      // Kept in reach of the thumb whatever the screen height.
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+          child: FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: _saving ? null : _finish,
+            child: const Text('Get started'),
+          ),
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
@@ -66,7 +77,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             Text('Welcome to Lil Dipper', style: text.headlineMedium),
             const SizedBox(height: 8),
             Text(
-              'Everything stays on this phone. No account, no tracking.',
+              'Everything stays on this device unless you turn on encrypted sync. No account needed, no tracking.',
               style: text.bodyLarge,
             ),
             const SizedBox(height: 32),
@@ -108,12 +119,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               max: 14,
               onChanged: (v) => setState(() => _period = v),
             ),
-            const SizedBox(height: 32),
-            FilledButton(
-              onPressed: _saving ? null : _finish,
-              child: const Text('Get started'),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
             Text(
               'Lil Dipper is not a medical device and not a method of contraception. '
               'Predictions are estimates based on what you log.',

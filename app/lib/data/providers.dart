@@ -55,6 +55,12 @@ final monthEntryDaysProvider = StreamProvider.family<Set<int>, LocalDate>((ref, 
       .watchDaysWithEntries(first, first.addDays(first.daysInMonth - 1));
 });
 
+/// Everything logged in the last ~13 months, for Insights patterns.
+final recentLogsProvider = StreamProvider<Map<int, Map<Category, Set<String>>>>((ref) {
+  final today = ref.watch(todayProvider);
+  return ref.watch(entryRepositoryProvider).watchRange(today.addDays(-400), today);
+});
+
 final positiveLhDaysProvider = StreamProvider<List<LocalDate>>(
   (ref) => ref
       .watch(entryRepositoryProvider)

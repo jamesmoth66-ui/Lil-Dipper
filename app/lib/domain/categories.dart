@@ -50,7 +50,7 @@ const Map<Category, List<CategoryOption>> categoryOptions = {
     CategoryOption('cravings', 'Cravings'),
   ],
   Category.mood: [
-    CategoryOption('calm', 'Calm'),
+    CategoryOption('calm', 'Relaxed'),
     CategoryOption('happy', 'Happy'),
     CategoryOption('energetic', 'Energetic'),
     CategoryOption('sad', 'Sad'),

@@ -9,6 +9,9 @@ class PhaseCard {
   final String kind;
   final String title;
   final String body;
+
+  /// Stable id for "Useful" / "Not for me" preferences.
+  String get id => '$kind:$title';
 }
 
 const phaseCards = <CyclePhase, List<PhaseCard>>{

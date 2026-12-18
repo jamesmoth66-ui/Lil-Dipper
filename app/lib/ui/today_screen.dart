@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -14,6 +15,9 @@ import '../domain/cycle_phase.dart';
 import '../domain/period_ranges.dart';
 import '../domain/predictions.dart';
 import 'day_log_sheet.dart';
+import 'design/cycle_timeline.dart';
+import 'design/day_mark.dart';
+import 'design/motion.dart';
 import 'design/phase_content.dart';
 import 'design/tokens.dart';
 import 'theme.dart';
@@ -70,12 +74,58 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     super.dispose();
   }
 
-  void _confirm(String what) {
+  /// The day "Not yet" was tapped on the late banner. Static so it survives
+  /// the tab switcher rebuilding this screen; it hides the banner that day only.
+  static LocalDate? _lateDismissedOn;
+
+  /// Confirms a log with a falling leaf, a haptic and a snackbar; [undo]
+  /// adds an Undo action that reverses it.
+  void _confirm(String what, {Future<void> Function()? undo}) {
     if (!mounted) return;
     _willow.dropLeaf();
+    LdHaptics.confirm();
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(what), duration: const Duration(seconds: 2)));
+      ..showSnackBar(SnackBar(
+        content: Text(what),
+        duration: Duration(seconds: undo == null ? 2 : 4),
+        action: undo == null
+            ? null
+            : SnackBarAction(
+                label: 'Undo',
+                onPressed: () {
+                  LdHaptics.select();
+                  undo();
+                },
+              ),
+      ));
+  }
+
+  Future<void> _togglePeriod(LocalDate day, bool wasOn) async {
+    final repo = ref.read(periodRepositoryProvider);
+    await repo.toggleDay(day);
+    _confirm(wasOn ? 'Removed today from your period' : 'Period logged', undo: () => repo.toggleDay(day));
+  }
+
+  Future<void> _startedEarlier(LocalDate today) async {
+    // Any day after the last recorded period, up to 90 days back.
+    final lastEnd = PeriodRanges.sorted(ref.read(periodsProvider).value ?? const []).lastOrNull?.end;
+    var first = today.addDays(-90);
+    if (lastEnd != null && lastEnd.addDays(1).isAfter(first)) first = lastEnd.addDays(1);
+    if (first.isAfter(today)) first = today;
+    final repo = ref.read(periodRepositoryProvider);
+    final yesterday = today.addDays(-1);
+    final picked = await showDatePicker(
+      context: context,
+      helpText: 'When did it start?',
+      initialDate: (yesterday.isBefore(first) ? first : yesterday).toDateTime(),
+      firstDate: first.toDateTime(),
+      lastDate: today.toDateTime(),
+    );
+    if (picked == null || !mounted) return;
+    final start = LocalDate.fromDateTime(picked);
+    await repo.addRange(start, today);
+    _confirm('Period logged from ${formatShort(start)}');
   }
 
   @override
@@ -84,7 +134,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final periods = ref.watch(periodsProvider).value ?? const [];
     final log = ref.watch(dayLogProvider(today)).value;
     final prediction = ref.watch(predictionProvider);
-    final goal = ref.watch(settingsProvider).value?.goal ?? Goal.track;
+    final settings = ref.watch(settingsProvider).value;
+    final goal = settings?.goal ?? Goal.track;
     final cycle = TodayCycle.of(periods, prediction, today);
     final moon = MoonDay.forLocalDay(today.toDateTime());
     final phase = cycle.position?.phase;
@@ -150,12 +201,30 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               children: [
                 _QuickLog(
                   onPeriod: cycle.onPeriod,
-                  onTogglePeriod: () async {
-                    await ref.read(periodRepositoryProvider).toggleDay(today);
-                    _confirm(cycle.onPeriod ? 'Removed today from your period' : 'Period logged');
+                  onTogglePeriod: () => _togglePeriod(today, cycle.onPeriod),
+                  onLog: () {
+                    LdHaptics.select();
+                    showDayLogSheet(context, today);
                   },
-                  onLog: () => showDayLogSheet(context, today),
                 ),
+                if (prediction != null && prediction.lateDays > 0 && !cycle.onPeriod && _lateDismissedOn != today) ...[
+                  const SizedBox(height: LdSpace.lg),
+                  FadeIn(
+                    child: _LateBanner(
+                      lateDays: prediction.lateDays,
+                      onStartedToday: () => _togglePeriod(today, false),
+                      onStartedEarlier: () => _startedEarlier(today),
+                      onNotYet: () => setState(() => _TodayScreenState._lateDismissedOn = today),
+                    ),
+                  ),
+                ],
+                // A long gap since the last period isn't a cycle worth drawing.
+                if (cycle.current != null && today.daysSince(cycle.current!.start) < 75) ...[
+                  const SizedBox(height: LdSpace.xl),
+                  Text('THIS CYCLE', style: LdType.label(scheme.onSurfaceVariant)),
+                  const SizedBox(height: LdSpace.sm),
+                  _Timeline(cycle: cycle, today: today, onTapDay: (d) => showDayLogSheet(context, d)),
+                ],
                 if (prediction != null) ...[
                   const SizedBox(height: LdSpace.lg),
                   _PredictionCard(prediction: prediction, today: today, onPeriod: cycle.onPeriod, goal: goal),
@@ -168,16 +237,27 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   runSpacing: LdSpace.xs,
                   children: [
                     for (final a in Atmosphere.values)
-                      ChoiceChip(
-                        label: Text(a.feeling),
-                        tooltip: 'Shows ${a.label.toLowerCase()} in the willow scene',
-                        selected: feelingKey == a.name,
-                        onSelected: (on) async {
-                          await ref
-                              .read(entryRepositoryProvider)
-                              .setValues(today, Category.feeling, on ? {a.name} : const {});
-                          if (on) _confirm('Feeling ${a.feeling.toLowerCase()} logged');
-                        },
+                      PressScale(
+                        child: Semantics(
+                          hint: 'Shows ${a.label.toLowerCase()} in the willow scene',
+                          child: ChoiceChip(
+                            label: Text(a.feeling),
+                            selected: feelingKey == a.name,
+                            onSelected: (on) async {
+                              LdHaptics.select();
+                              final previous = feelingKey;
+                              final entries = ref.read(entryRepositoryProvider);
+                              await entries.setValues(today, Category.feeling, on ? {a.name} : const {});
+                              if (on) {
+                                _confirm(
+                                  'Feeling ${a.feeling.toLowerCase()} logged',
+                                  undo: () => entries.setValues(
+                                      today, Category.feeling, previous == null ? const {} : {previous}),
+                                );
+                              }
+                            },
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -199,15 +279,134 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           if (phase != null)
             SliverToBoxAdapter(
               child: SizedBox(
-                height: MediaQuery.textScalerOf(context).scale(150) + 24,
+                height: MediaQuery.textScalerOf(context).scale(150) + 64,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: LdSpace.lg),
-                  children: [for (final c in phaseCards[phase]!) _PhaseCardView(card: c)],
+                  children: [
+                    for (final c in _orderedCards(phase, settings))
+                      _PhaseCardView(
+                        card: c,
+                        liked: settings?.likedCards.contains(c.id) ?? false,
+                        onLike: () => _toggleCardPref('cards_liked', c, settings),
+                        onHide: () async {
+                          final undo = await _toggleCardPref('cards_hidden', c, settings);
+                          if (undo != null) _confirm('Hidden. You won\'t see "${c.title}" again', undo: undo);
+                        },
+                      ),
+                  ],
                 ),
               ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: LdSpace.xl)),
+        ],
+      ),
+    );
+  }
+}
+
+extension on _TodayScreenState {
+  /// Liked cards first, hidden ones dropped.
+  List<PhaseCard> _orderedCards(CyclePhase phase, AppSettings? s) {
+    final hidden = s?.hiddenCards ?? const {};
+    final liked = s?.likedCards ?? const {};
+    final cards = phaseCards[phase]!.where((c) => !hidden.contains(c.id));
+    // Stable: liked first, each group in its written order.
+    return [...cards.where((c) => liked.contains(c.id)), ...cards.where((c) => !liked.contains(c.id))];
+  }
+
+  /// Flips [card] in the `cards_hidden` / `cards_liked` list and returns an
+  /// undo that writes the list back as it was. Does nothing (returns null)
+  /// until settings have loaded, so an early tap can't wipe the stored list.
+  Future<Future<void> Function()?> _toggleCardPref(String key, PhaseCard card, AppSettings? s) async {
+    if (s == null) return null;
+    final before = key == 'cards_hidden' ? s.hiddenCards : s.likedCards;
+    final next = {...before};
+    if (!next.remove(card.id)) next.add(card.id);
+    LdHaptics.select();
+    // Captured now: the undo may run after this screen is gone.
+    final repo = ref.read(settingsRepositoryProvider);
+    await repo.setAll({key: next.join('|')});
+    return () => repo.setAll({key: before.join('|')});
+  }
+}
+
+/// The cycle so far plus its predicted rest, as a day strip.
+class _Timeline extends ConsumerWidget {
+  const _Timeline({required this.cycle, required this.today, required this.onTapDay});
+  final TodayCycle cycle;
+  final LocalDate today;
+  final ValueChanged<LocalDate> onTapDay;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final periods = ref.watch(periodsProvider).value ?? const [];
+    final prediction = ref.watch(predictionProvider);
+    final start = cycle.current!.start;
+    final soFar = today.daysSince(start) + 1;
+    var length = soFar + 3;
+    if (prediction != null) {
+      final next = prediction.periods.where((p) => p.start.isAfter(start)).firstOrNull;
+      if (next != null) length = math.max(length, next.start.daysSince(start) + next.lengthDays);
+    }
+    length = math.max(soFar, math.min(length, 75));
+    final end = start.addDays(length - 1);
+    final logged = <int>{};
+    for (var m = start.firstOfMonth; !m.isAfter(end); m = m.addMonths(1)) {
+      logged.addAll(ref.watch(monthEntryDaysProvider(m)).value ?? const {});
+    }
+    return CycleTimeline(
+      start: start,
+      length: length,
+      today: today,
+      kindOf: (d) => dayKindOf(d, periods, prediction),
+      hasLog: (d) => logged.contains(d.epochDay),
+      onTapDay: onTapDay,
+    );
+  }
+}
+
+class _LateBanner extends StatelessWidget {
+  const _LateBanner({
+    required this.lateDays,
+    required this.onStartedToday,
+    required this.onStartedEarlier,
+    required this.onNotYet,
+  });
+  final int lateDays;
+  final VoidCallback onStartedToday;
+  final VoidCallback onStartedEarlier;
+  final VoidCallback onNotYet;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(LdSpace.lg),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(LdColors.period.withValues(alpha: 0.10), scheme.surface),
+        borderRadius: BorderRadius.circular(LdRadius.card),
+        border: Border.all(color: LdColors.period.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Your period is ${days(lateDays)} late', style: LdType.title(scheme.onSurface).copyWith(fontSize: 18)),
+          const SizedBox(height: LdSpace.xs),
+          Text(
+            'Cycles often shift by a few days. Some people find stress, travel or illness plays a part. Has it started?',
+            style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 14),
+          ),
+          const SizedBox(height: LdSpace.md),
+          Wrap(
+            spacing: LdSpace.sm,
+            runSpacing: LdSpace.sm,
+            children: [
+              FilledButton(onPressed: onStartedToday, child: const Text('It started today')),
+              OutlinedButton(onPressed: onStartedEarlier, child: const Text('Started earlier')),
+              TextButton(onPressed: onNotYet, child: const Text('Not yet')),
+            ],
+          ),
         ],
       ),
     );
@@ -301,7 +500,7 @@ class _CycleGlass extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(label, style: LdType.label(soft)),
-          Text(number, style: LdType.number(ink)),
+          AnimatedValueText(number, style: LdType.number(ink)),
           if (detail.isNotEmpty) ...[
             const SizedBox(height: LdSpace.xs),
             Text(detail, style: LdType.body(ink)),
@@ -371,7 +570,7 @@ class _QuickLog extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     Widget action(IconData icon, String label, Color tint, VoidCallback onTap) => Expanded(
-          child: Material(
+          child: PressScale(child: Material(
             color: Color.alphaBlend(tint.withValues(alpha: 0.14), scheme.surface),
             borderRadius: BorderRadius.circular(LdRadius.chip),
             child: InkWell(
@@ -388,7 +587,7 @@ class _QuickLog extends StatelessWidget {
                 ),
               ),
             ),
-          ),
+          )),
         );
     return Row(
       children: [
@@ -402,8 +601,11 @@ class _QuickLog extends StatelessWidget {
 }
 
 class _PhaseCardView extends StatelessWidget {
-  const _PhaseCardView({required this.card});
+  const _PhaseCardView({required this.card, required this.liked, required this.onLike, required this.onHide});
   final PhaseCard card;
+  final bool liked;
+  final VoidCallback onLike;
+  final VoidCallback onHide;
 
   @override
   Widget build(BuildContext context) {
@@ -435,6 +637,26 @@ class _PhaseCardView extends StatelessWidget {
               style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 13.5),
               overflow: TextOverflow.fade,
             ),
+          ),
+          Row(
+            children: [
+              IconButton(
+                tooltip: liked ? 'Marked useful' : 'Useful',
+                isSelected: liked,
+                visualDensity: VisualDensity.compact,
+                onPressed: onLike,
+                icon: const Icon(Icons.favorite_border, size: 20),
+                selectedIcon: Icon(Icons.favorite, size: 20, color: tint),
+              ),
+              const Spacer(),
+              Flexible(
+                child: TextButton(
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: LdSpace.sm)),
+                  onPressed: onHide,
+                  child: const Text('Not for me', maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ],
           ),
         ],
       ),

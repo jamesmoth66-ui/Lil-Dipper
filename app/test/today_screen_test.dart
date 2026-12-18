@@ -80,7 +80,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(WillowView), findsOneWidget);
     expect(find.text('CYCLE DAY'), findsOneWidget);
-    expect(find.text('13'), findsOneWidget);
+    // The big cycle-day number (the timeline also shows a small 13 for today).
+    expect(
+      find.byWidgetPredicate((w) => w is Text && w.data == '13' && (w.style?.fontSize ?? 0) > 30),
+      findsOneWidget,
+    );
     expect(find.textContaining('phase · '), findsOneWidget);
 
     await tester.scrollUntilVisible(find.text('Restless'), 200, scrollable: find.byType(Scrollable).first);
@@ -98,5 +102,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('TONIGHT'), findsOneWidget);
     expect(find.textContaining('traditional interpretation'), findsOneWidget);
+  });
+
+  testWidgets('a long gap since the last period still builds, with the late banner', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final now = LocalDate.today();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith((ref) => Stream.value(AppSettings({'onboarded': 'true'}))),
+        periodsProvider.overrideWith((ref) => Stream.value([
+              PeriodRange(id: 'a', start: now.addDays(-130), end: now.addDays(-126)),
+              PeriodRange(id: 'b', start: now.addDays(-100), end: now.addDays(-96)),
+            ])),
+        positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
+        dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
+        monthEntryDaysProvider.overrideWith((ref, month) => Stream.value(const <int>{})),
+        entryRepositoryProvider.overrideWithValue(_Entries()),
+      ],
+      child: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(theme: ldTheme(Brightness.light), home: const Scaffold(body: TodayScreen())),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('late'), findsWidgets);
+    expect(find.text('THIS CYCLE'), findsNothing);
   });
 }

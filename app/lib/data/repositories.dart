@@ -110,6 +110,21 @@ class EntryRepository {
     });
   }
 
+  /// Logged values per epoch day in [from, to], notes excluded.
+  Stream<Map<int, Map<Category, Set<String>>>> watchRange(LocalDate from, LocalDate to) {
+    final q = _active()
+      ..where((t) => t.day.isBetweenValues(from.epochDay, to.epochDay) & t.category.equals(Category.note.name).not());
+    return q.watch().map((rows) {
+      final out = <int, Map<Category, Set<String>>>{};
+      for (final r in rows) {
+        final c = Category.byKey(r.category);
+        if (c == null) continue;
+        (out[r.day] ??= {}).putIfAbsent(c, () => {}).add(r.value);
+      }
+      return out;
+    });
+  }
+
   /// Epoch days in [from, to] that have at least one entry.
   Stream<Set<int>> watchDaysWithEntries(LocalDate from, LocalDate to) {
     final q = _active()
@@ -207,6 +222,11 @@ class AppSettings {
   Goal get goal => Goal.values.asNameMap()[_map['goal']] ?? Goal.track;
 
   bool _flag(String key) => _map[key] == 'true';
+  Set<String> _list(String key) => {...?_map[key]?.split('|').where((s) => s.isNotEmpty)};
+
+  /// Phase cards marked "Not for me" / "Useful" (ids: `kind:title`).
+  Set<String> get hiddenCards => _list('cards_hidden');
+  Set<String> get likedCards => _list('cards_liked');
   ReminderTime _time(String key, ReminderTime fallback) =>
       ReminderTime.tryParse(_map[key]) ?? fallback;
 

@@ -41,7 +41,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Previous month'), findsOneWidget);
 
-    await tester.tap(find.text('History'));
+    await tester.tap(find.text('Insights'));
     await tester.pumpAndSettle();
     expect(find.text('No periods logged yet'), findsOneWidget);
 
