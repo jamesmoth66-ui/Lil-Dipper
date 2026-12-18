@@ -11,6 +11,9 @@ enum Category {
   // Basal body temperature. The value is degrees Celsius, two decimals,
   // e.g. '36.55'; shown in the user's chosen unit.
   temperature('Temperature', single: true),
+  // The user's own tags. Values are tag ids; names live in the
+  // `custom_tags` setting so renaming never touches the log.
+  tag('My tags'),
   note('Note', single: true);
 
   const Category(this.label, {this.single = false});
@@ -87,9 +90,26 @@ const Map<Category, List<CategoryOption>> categoryOptions = {
   ],
 };
 
-String optionLabel(Category c, String key, {bool fahrenheit = false}) => c == Category.temperature
-    ? formatTemperature(double.tryParse(key), fahrenheit: fahrenheit)
-    : categoryOptions[c]?.where((o) => o.key == key).firstOrNull?.label ?? key;
+/// Display label for a logged value. Tags resolve through [tags] (id to
+/// name); a tag that was deleted gives an empty string, which callers skip.
+String optionLabel(Category c, String key, {bool fahrenheit = false, Map<String, String> tags = const {}}) =>
+    switch (c) {
+      Category.temperature => formatTemperature(double.tryParse(key), fahrenheit: fahrenheit),
+      Category.tag => tags[key] ?? '',
+      _ => categoryOptions[c]?.where((o) => o.key == key).firstOrNull?.label ?? key,
+    };
+
+/// A tag the user made, e.g. "Coffee" or "Ran 5k".
+class CustomTag {
+  const CustomTag(this.id, this.label);
+  final String id;
+  final String label;
+
+  static const maxLength = 24;
+  static const maxCount = 40;
+
+  Map<String, String> toJson() => {'id': id, 'label': label};
+}
 
 /// Plausible basal temperatures, in Celsius.
 const minTemperatureC = 34.0, maxTemperatureC = 42.0;

@@ -28,26 +28,28 @@ String cycleReport({
   final all = [for (final c in history) ?c.lengthDays];
   final counted = [for (final l in all) if (l <= longCycleDays) l];
   final periodsLen = [for (final c in history) c.periodDays];
-  String avg(List<int> xs) => '${(xs.reduce((a, b) => a + b) / xs.length).round()} days';
+  String avg(List<int> xs) => _days((xs.reduce((a, b) => a + b) / xs.length).round());
   String range(List<int> xs) {
     final lo = xs.reduce((a, b) => a < b ? a : b), hi = xs.reduce((a, b) => a > b ? a : b);
-    return lo == hi ? '$lo' : '$lo–$hi';
+    return lo == hi ? _days(lo) : '$lo–$hi days';
   }
 
   b
     ..writeln()
     ..writeln('OVERVIEW');
   if (counted.isEmpty) {
-    b.writeln('Average cycle: needs two logged periods');
+    b.writeln(all.isEmpty
+        ? 'Average cycle: needs two logged periods'
+        : 'Average cycle: not shown, every logged cycle is over $longCycleDays days');
   } else {
     b.writeln('Average cycle: ${avg(counted)} (${counted.length} '
-        '${counted.length == 1 ? 'cycle' : 'cycles'}, range ${range(counted)} days)');
+        '${counted.length == 1 ? 'cycle' : 'cycles'}, range ${range(counted)})');
   }
   final leftOut = all.length - counted.length;
   if (leftOut > 0) {
     b.writeln('Cycles over $longCycleDays days (not in the average): $leftOut');
   }
-  b.writeln('Average period: ${avg(periodsLen)} (range ${range(periodsLen)} days)');
+  b.writeln('Average period: ${avg(periodsLen)} (range ${range(periodsLen)})');
   final reg = regularity(counted);
   b.writeln('Variation: ${switch (reg.level) {
     RegularityLevel.unknown => 'needs three cycles',
@@ -59,8 +61,8 @@ String cycleReport({
   b.writeln('Current cycle: day ${current.daysSoFar}, started ${date(current.start)}');
   if (prediction != null) {
     final next = prediction.next;
-    b.writeln('Next period estimated: ${date(next.start)} (±${next.spread} days)');
-    if (prediction.lateDays > 0) b.writeln('Late by: ${prediction.lateDays} days against the estimate');
+    b.writeln('Next period estimated: ${date(next.start)} (±${_days(next.spread)})');
+    if (prediction.lateDays > 0) b.writeln('Late by: ${_days(prediction.lateDays)} against the estimate');
   }
 
   b

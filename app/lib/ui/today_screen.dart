@@ -151,7 +151,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       if (log != null)
         for (final c in Category.values)
           if (c != Category.note && c != Category.feeling)
-            for (final v in log.of(c)) optionLabel(c, v, fahrenheit: settings?.fahrenheit ?? false),
+            for (final v in log.of(c))
+              if (optionLabel(c, v, fahrenheit: settings?.fahrenheit ?? false, tags: settings?.tagLabels ?? const {})
+                  case final l when l.isNotEmpty)
+                l,
     ];
 
     void showMoon() => _showMoonSheet(context, moon, cycle);

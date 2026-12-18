@@ -303,12 +303,15 @@ class _DayPanel extends ConsumerWidget {
     final future = day.isAfter(today);
     final kind = dayKindOf(day, periods, prediction);
     final cycleDay = future ? null : PeriodRanges.cycleDay(periods, day);
+    final settings = ref.watch(settingsProvider).value;
     final entries = [
       if (log != null)
         for (final c in Category.values)
           if (c != Category.note)
             for (final v in log.of(c))
-              optionLabel(c, v, fahrenheit: ref.watch(settingsProvider).value?.fahrenheit ?? false),
+              if (optionLabel(c, v, fahrenheit: settings?.fahrenheit ?? false, tags: settings?.tagLabels ?? const {})
+                  case final l when l.isNotEmpty)
+                l,
     ];
     final note = log?.note ?? '';
 

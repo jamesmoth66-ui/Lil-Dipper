@@ -46,4 +46,17 @@ void main() {
     final r = cycleReport(periods: const [], today: today, prediction: null, patterns: const [], date: fmt);
     expect(r, contains('No periods logged yet.'));
   });
+
+  test('singular days and all-long cycles', () {
+    final r = cycleReport(
+      periods: [p(100, 1), p(10, 1)],
+      today: today,
+      prediction: null,
+      patterns: const [],
+      date: fmt,
+    );
+    expect(r, contains('Average period: 1 day (range 1 day)'));
+    expect(r, contains('every logged cycle is over 60 days'));
+    expect(r, isNot(contains('1 days')));
+  });
 }

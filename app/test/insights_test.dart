@@ -64,4 +64,14 @@ void main() {
     expect(cToF(double.parse(temperatureKey(fToC(98.1)))).toStringAsFixed(1), '98.1');
     expect(formatTemperature(null), '–');
   });
+
+  test('tag patterns use the tag name; deleted tags are dropped', () {
+    final periods = [p(0, 5), p(28, 5)];
+    final byDay = {
+      for (final s in [3, 4, 31, 32]) d0.addDays(s).epochDay: {Category.tag: {'t1', 'gone'}},
+    };
+    final pats = logPatterns(periods, byDay, tags: {'t1': 'Coffee'});
+    expect(pats.map((x) => x.label), ['Coffee']);
+    expect((pats.single.peakFrom, pats.single.peakTo), (4, 5));
+  });
 }

@@ -74,8 +74,11 @@ class LogPattern {
     required this.cyclesWith,
     required this.peakFrom,
     required this.peakTo,
+    this.customLabel,
   });
 
+  /// Set for tags, whose names live in settings rather than in code.
+  final String? customLabel;
   final Category category;
   final String key;
 
@@ -92,10 +95,10 @@ class LogPattern {
   final int peakTo;
 
   int get total => byCycleDay.fold(0, (a, b) => a + b);
-  String get label => optionLabel(category, key);
+  String get label => customLabel ?? optionLabel(category, key);
 }
 
-const patternCategories = [Category.symptom, Category.mood, Category.feeling];
+const patternCategories = [Category.symptom, Category.mood, Category.feeling, Category.tag];
 
 /// Patterns worth showing: logged in at least two cycles, at least three
 /// times. Ordered by how many cycles had it, then by count.
@@ -105,6 +108,7 @@ List<LogPattern> logPatterns(
   int maxDay = 40,
   int minCycles = 2,
   int minTotal = 3,
+  Map<String, String> tags = const {},
 }) {
   final starts = [for (final p in PeriodRanges.sorted(periods)) p.start.epochDay];
   if (starts.isEmpty) return const [];
@@ -140,6 +144,8 @@ List<LogPattern> logPatterns(
     final nCycles = cyclesFor[k]!.length;
     final total = days.fold(0, (a, b) => a + b);
     if (nCycles < minCycles || total < minTotal) continue;
+    // A deleted tag has no name left to show.
+    if (k.$1 == Category.tag && !tags.containsKey(k.$2)) continue;
     var best = 0, bestAt = 0;
     for (var i = 0; i + 2 < days.length; i++) {
       final s = days[i] + days[i + 1] + days[i + 2];
@@ -161,6 +167,7 @@ List<LogPattern> logPatterns(
       cyclesWith: nCycles,
       peakFrom: from + 1,
       peakTo: to + 1,
+      customLabel: k.$1 == Category.tag ? tags[k.$2] : null,
     ));
   }
   out.sort((a, b) {

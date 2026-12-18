@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -189,7 +190,9 @@ class _DayBodyState extends ConsumerState<_DayBody> {
   Widget build(BuildContext context) {
     final log = ref.watch(dayLogProvider(widget.day)).value;
     final periods = ref.watch(periodsProvider).value ?? const [];
-    final goal = ref.watch(settingsProvider).value?.goal;
+    final settings = ref.watch(settingsProvider).value;
+    final goal = settings?.goal;
+    final tags = settings?.customTags ?? const <CustomTag>[];
     final isPeriod = PeriodRanges.isPeriodDay(periods, widget.day);
     final scheme = Theme.of(context).colorScheme;
     if (log == null) {
@@ -200,13 +203,15 @@ class _DayBodyState extends ConsumerState<_DayBody> {
         _open.contains(c) ||
         log.of(c).isNotEmpty ||
         _primary.contains(c) ||
-        ((c == Category.ovulationTest || c == Category.temperature) && goal == Goal.conceive);
+        ((c == Category.ovulationTest || c == Category.temperature) && goal == Goal.conceive) ||
+        (c == Category.tag && tags.isNotEmpty);
 
     final sections = [
       Category.flow,
       Category.symptom,
       Category.mood,
       Category.feeling,
+      Category.tag,
       Category.discharge,
       Category.ovulationTest,
       Category.temperature,
@@ -241,10 +246,14 @@ class _DayBodyState extends ConsumerState<_DayBody> {
               _Section(
                 category: c,
                 open: isOpen(c),
-                count: log.of(c).length,
+                count: c == Category.tag
+                    ? log.of(c).where((id) => tags.any((t) => t.id == id)).length
+                    : log.of(c).length,
                 onToggle: () => setState(() => _open.contains(c) ? _open.remove(c) : _open.add(c)),
                 hint: c == Category.flow && !isPeriod ? 'Spotting can happen outside a period.' : null,
-                child: c == Category.temperature
+                child: c == Category.tag
+                    ? _TagChips(day: widget.day, tags: tags, selected: log.of(c))
+                    : c == Category.temperature
                     ? _TemperatureField(
                         key: ValueKey(widget.day.epochDay),
                         day: widget.day,
@@ -508,6 +517,7 @@ class _TemperatureField extends ConsumerStatefulWidget {
 
 class _TemperatureFieldState extends ConsumerState<_TemperatureField> {
   late final _controller = TextEditingController(text: _display(widget.celsius));
+  final _focus = FocusNode();
   String? _error;
 
   String _display(double? c) =>
@@ -516,7 +526,12 @@ class _TemperatureFieldState extends ConsumerState<_TemperatureField> {
   @override
   void didUpdateWidget(_TemperatureField old) {
     super.didUpdateWidget(old);
-    if (old.fahrenheit != widget.fahrenheit || old.celsius != widget.celsius) {
+    // A new unit always redraws; a changed value only when not mid-typing
+    // (e.g. a sync update arriving while the field has focus).
+    if (old.fahrenheit != widget.fahrenheit) {
+      _controller.text = _display(widget.celsius);
+      _error = null;
+    } else if (old.celsius != widget.celsius && !_focus.hasFocus) {
       _controller.text = _display(widget.celsius);
     }
   }
@@ -524,6 +539,7 @@ class _TemperatureFieldState extends ConsumerState<_TemperatureField> {
   @override
   void dispose() {
     _controller.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -534,7 +550,8 @@ class _TemperatureFieldState extends ConsumerState<_TemperatureField> {
       setState(() => _error = null);
       return;
     }
-    if (celsius < minTemperatureC || celsius > maxTemperatureC) {
+    // isFinite: double.tryParse accepts 'NaN' and 'Infinity'.
+    if (!celsius.isFinite || celsius < minTemperatureC || celsius > maxTemperatureC) {
       setState(() => _error = widget.fahrenheit ? 'Use a value between 93.2 and 107.6 °F' : 'Use a value between 34 and 42 °C');
       return;
     }
@@ -581,6 +598,7 @@ class _TemperatureFieldState extends ConsumerState<_TemperatureField> {
             Expanded(
               child: TextField(
                 controller: _controller,
+                focusNode: _focus,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 textInputAction: TextInputAction.done,
                 textAlign: TextAlign.center,
@@ -642,4 +660,187 @@ class _TemperatureFieldState extends ConsumerState<_TemperatureField> {
       ],
     );
   }
+}
+
+/// The user's own tags: tap to log, long-press to rename or delete, and a
+/// chip at the end to make a new one.
+class _TagChips extends ConsumerWidget {
+  const _TagChips({required this.day, required this.tags, required this.selected});
+  final LocalDate day;
+  final List<CustomTag> tags;
+  final Set<String> selected;
+
+  Future<void> _saveTags(WidgetRef ref, List<CustomTag> next) => ref
+      .read(settingsRepositoryProvider)
+      .setAll({'custom_tags': jsonEncode([for (final t in next) t.toJson()])});
+
+  Future<String?> _askName(BuildContext context, {String initial = '', required String title}) =>
+      showDialog<String>(
+        context: context,
+        builder: (_) => _TagNameDialog(
+          title: title,
+          initial: initial,
+          taken: {for (final t in tags) if (t.label != initial) t.label.toLowerCase()},
+        ),
+      );
+
+  Future<void> _create(BuildContext context, WidgetRef ref) async {
+    final name = await _askName(context, title: 'New tag');
+    if (name == null) return;
+    final id = 't${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    await _saveTags(ref, [...tags, CustomTag(id, name)]);
+    // Log it for this day straight away: that's why it was made.
+    await ref.read(entryRepositoryProvider).setValues(day, Category.tag, {...selected, id});
+    LdHaptics.confirm();
+  }
+
+  Future<void> _manage(BuildContext context, WidgetRef ref, CustomTag tag) async {
+    LdHaptics.select();
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(tag.label, style: Theme.of(context).textTheme.titleMedium)),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Rename'),
+              onTap: () => Navigator.pop(context, 'rename'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Delete tag'),
+              subtitle: const Text('It disappears from every day it was logged on'),
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted) return;
+    if (action == 'rename') {
+      final name = await _askName(context, initial: tag.label, title: 'Rename tag');
+      if (name == null) return;
+      await _saveTags(ref, [for (final t in tags) t.id == tag.id ? CustomTag(t.id, name) : t]);
+    } else if (action == 'delete') {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final before = tags;
+      await _saveTags(ref, [for (final t in tags) if (t.id != tag.id) t]);
+      messenger?.showSnackBar(SnackBar(
+        content: Text('Deleted "${tag.label}"'),
+        action: SnackBarAction(label: 'Undo', onPressed: () => _saveTags(ref, before)),
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (tags.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: LdSpace.xs),
+            child: Text(
+              'Track anything else: coffee, exercise, travel, a medicine.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        Wrap(
+          spacing: LdSpace.sm,
+          runSpacing: LdSpace.xs,
+          children: [
+            for (final t in tags)
+              Semantics(
+                onLongPressHint: 'Rename or delete',
+                child: GestureDetector(
+                  onLongPress: () => _manage(context, ref, t),
+                  onSecondaryTap: () => _manage(context, ref, t),
+                  child: FilterChip(
+                    avatar: Icon(Icons.sell_outlined, size: 18, color: scheme.onSurfaceVariant),
+                    label: Text(t.label),
+                    selected: selected.contains(t.id),
+                    selectedColor: LdColors.moss.withValues(alpha: dark ? 0.38 : 0.22),
+                    onSelected: (on) {
+                      LdHaptics.select();
+                      ref.read(entryRepositoryProvider).setValues(
+                            day,
+                            Category.tag,
+                            on ? {...selected, t.id} : ({...selected}..remove(t.id)),
+                          );
+                    },
+                  ),
+                ),
+              ),
+            if (tags.length < CustomTag.maxCount)
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 18),
+                label: const Text('New tag'),
+                onPressed: () => _create(context, ref),
+              ),
+          ],
+        ),
+        if (tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: LdSpace.xs),
+            child: Text(
+              'Press and hold a tag to rename or delete it.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _TagNameDialog extends StatefulWidget {
+  const _TagNameDialog({required this.title, required this.initial, required this.taken});
+  final String title;
+  final String initial;
+
+  /// Other tags' names, lower-cased.
+  final Set<String> taken;
+
+  @override
+  State<_TagNameDialog> createState() => _TagNameDialogState();
+}
+
+class _TagNameDialogState extends State<_TagNameDialog> {
+  // Owned here so it lives exactly as long as the dialog, exit animation included.
+  late final _controller = TextEditingController(text: widget.initial);
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _controller.text.trim();
+    if (name.isEmpty) return setState(() => _error = 'Give it a name');
+    if (widget.taken.contains(name.toLowerCase())) return setState(() => _error = 'You already have that tag');
+    Navigator.pop(context, name);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: TextField(
+          controller: _controller,
+          autofocus: true,
+          maxLength: CustomTag.maxLength,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(hintText: 'e.g. Coffee, Ran, Travel', errorText: _error),
+          onSubmitted: (_) => _submit(),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: _submit, child: const Text('Save')),
+        ],
+      );
 }

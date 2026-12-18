@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../core/local_date.dart';
@@ -222,6 +224,23 @@ class AppSettings {
   Goal get goal => Goal.values.asNameMap()[_map['goal']] ?? Goal.track;
 
   bool _flag(String key) => _map[key] == 'true';
+
+  /// The user's own tags, oldest first. Stored as JSON; anything malformed
+  /// is skipped rather than breaking the app.
+  List<CustomTag> get customTags {
+    try {
+      final raw = jsonDecode(_map['custom_tags'] ?? '[]');
+      if (raw is! List) return const [];
+      return [
+        for (final t in raw)
+          if (t is Map && t['id'] is String && t['label'] is String) CustomTag(t['id'] as String, t['label'] as String),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Map<String, String> get tagLabels => {for (final t in customTags) t.id: t.label};
 
   /// Temperature unit: 'f' for Fahrenheit, anything else Celsius.
   bool get fahrenheit => _map['temp_unit'] == 'f';

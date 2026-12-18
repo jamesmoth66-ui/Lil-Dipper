@@ -36,7 +36,11 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     final scheme = Theme.of(context).colorScheme;
     final periodsAsync = ref.watch(periodsProvider);
     // Nothing until periods load, so the empty state doesn't flash.
-    if (!periodsAsync.hasValue) return const SizedBox.shrink();
+    if (!periodsAsync.hasValue) {
+      return periodsAsync.hasError
+          ? const Center(child: Padding(padding: EdgeInsets.all(LdSpace.xl), child: Text("Couldn't load your periods.")))
+          : const SizedBox.shrink();
+    }
     final periods = periodsAsync.value!;
     final today = ref.watch(todayProvider);
     if (periods.isEmpty) return const _Empty();
@@ -50,7 +54,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     final reg = regularity(lengths);
     final expected = ref.watch(predictionProvider)?.cycleLength ?? avgCycle ?? 28;
     final logs = ref.watch(recentLogsProvider).value ?? const {};
-    final patterns = logPatterns(periods, logs);
+    final patterns = logPatterns(periods, logs, tags: ref.watch(settingsProvider).value?.tagLabels ?? const {});
     final shown = [for (final p in patterns) if (_filter == null || p.category == _filter) p];
 
     final newestFirst = history.reversed.toList();
@@ -134,6 +138,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   (Category.symptom, 'Symptoms'),
                   (Category.mood, 'Mood'),
                   (Category.feeling, 'Day feel'),
+                  if (patterns.any((p) => p.category == Category.tag)) (Category.tag, 'My tags'),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: LdSpace.sm),
@@ -598,6 +603,7 @@ class _PatternRow extends StatelessWidget {
     final kind = switch (p.category) {
       Category.mood => 'Mood',
       Category.feeling => 'Day feel',
+      Category.tag => 'Tag',
       _ => 'Symptom',
     };
     final summary = 'Most often on $when · ${p.cyclesWith} of ${p.cycles} cycles';

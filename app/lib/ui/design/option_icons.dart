@@ -45,6 +45,7 @@ IconData categoryIcon(Category c) => switch (c) {
       Category.ovulationTest => Icons.science_outlined,
       Category.feeling => Icons.park_outlined,
       Category.temperature => Icons.thermostat,
+      Category.tag => Icons.sell_outlined,
       Category.note => Icons.edit_note,
     };
 
