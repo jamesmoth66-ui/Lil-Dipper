@@ -2,7 +2,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'data/app_db.dart' show DatabaseLockedException;
+import 'data/app_db.dart' show DatabaseLockedException, EncryptionUnavailableException;
+import 'data/local_reset.dart';
 import 'data/providers.dart';
 import 'sync/sync_providers.dart';
 import 'ui/design/tokens.dart';
@@ -38,28 +39,74 @@ class _Root extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ref.watch(settingsProvider).when(
+    final settings = ref.watch(settingsProvider);
+    // Riverpod retries a failed provider and reports "loading" meanwhile, so
+    // without this a database that can't be opened (e.g. its key is gone)
+    // showed an endless spinner instead of the explanation below.
+    final error = settings.error;
+    if (!settings.hasValue &&
+        (error is DatabaseLockedException || error is EncryptionUnavailableException)) {
+      return _openFailed(error!);
+    }
+    return settings.when(
           data: (s) => s.onboarded
               ? const LockGate(child: HomeShell())
               : const OnboardingScreen(),
           loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-          error: (e, _) => Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  e is DatabaseLockedException
-                      ? "Your data is encrypted with a key this device no longer has, so it can't be "
-                          'opened. Nothing has been deleted. Restore from an encrypted backup after '
-                          'reinstalling, or contact support.'
-                      : 'Could not open your data: $e',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          ),
+          error: (e, _) => _openFailed(e),
         );
   }
+
+  static Widget _openFailed(Object e) => Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                e is! DatabaseLockedException
+                    ? 'Could not open your data: $e'
+                    : canResetLocalData && e.keyMissing
+                        ? "Your data in this browser is encrypted with a key the browser no longer "
+                            "has (it may have cleared this site's storage), so it can't be opened. "
+                            'If you use sync, start fresh and sign in again to get your data back.'
+                        : "Your data is encrypted with a key this device no longer has, so it can't be "
+                            'opened. Nothing has been deleted. Restore from an encrypted backup after '
+                            'reinstalling, or contact support.',
+                textAlign: TextAlign.center,
+              ),
+              if (e is DatabaseLockedException && e.keyMissing && canResetLocalData) ...[
+                const SizedBox(height: 24),
+                const _StartFreshButton(),
+              ],
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Web only: clears the unreadable data after a confirmation.
+class _StartFreshButton extends StatelessWidget {
+  const _StartFreshButton();
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+        onPressed: () async {
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Start fresh in this browser?'),
+              content: const Text('This deletes the locked data stored in this browser. It cannot '
+                  'be opened anyway. Data on your other devices and in sync is not touched.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Start fresh')),
+              ],
+            ),
+          );
+          if (ok == true) await resetLocalDataAndReload();
+        },
+        child: const Text('Start fresh'),
+      );
 }
 
 class HomeShell extends ConsumerStatefulWidget {

@@ -12,6 +12,14 @@
   - The app keeps the reminder plan on the device for its service worker (`web/sw.js`).
   - The server stores only the endpoint, the times of day and the time zone (`push_subscriptions`).
   - A Supabase Edge Function (`send-reminders`), run every 5 minutes by pg_cron, sends empty pushes. The phone decides what each notification says.
+- **Web polish:**
+  - a loading splash;
+  - backups saved through the iPhone share sheet (Save to Files);
+  - web-accurate Settings wording;
+  - "iOS web" device labels in sync.
+- **If this browser loses the database key** (for example Safari cleared site storage), the app explains it and offers "Start fresh", so sync can restore the data.
+- **Fix (all platforms):** a database that can't be opened now shows its explanation. Before, Riverpod's automatic retry kept the app on an endless spinner.
+- **Willow animation now requests only ~30 frames a second** (was 60, of which half were identical). Measured on the GPU emulator: rendering halves (30 raster frames/s, ~5 ms each), with frames still evenly spaced.
 - **Opens offline.** The service worker fetches the app's own files from the network first, so updates show at once, and keeps the last copy for use without a connection.
 - `tool/build_web.sh` builds without Google's CDN and writes a strict Content-Security-Policy for Cloudflare Pages.
 - The native database opener is split out (`db_common.dart`, `app_db.dart`), with no behaviour change. The release APK still signs with the same key.

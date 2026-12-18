@@ -12,6 +12,7 @@ import '../core/pin_hash.dart';
 import '../data/backup.dart';
 import '../data/providers.dart';
 import '../data/repositories.dart';
+import '../services/file_share.dart';
 import '../services/web_push.dart';
 import '../sync/sync_providers.dart';
 import 'lock.dart';
@@ -110,6 +111,13 @@ class SettingsScreen extends ConsumerWidget {
         ),
 
         header('Reminders'),
+        if (kIsWeb)
+          const ListTile(
+            dense: true,
+            leading: Icon(Icons.info_outline),
+            title: Text('On iPhone, reminders need Lil Dipper opened from your Home Screen '
+                'and sync switched on. The server only learns the times, never why.'),
+          ),
         SwitchListTile(
           title: const Text('Period coming'),
           subtitle: Text(
@@ -167,7 +175,9 @@ class SettingsScreen extends ConsumerWidget {
         header('Privacy'),
         SwitchListTile(
           title: const Text('App lock'),
-          subtitle: const Text('Ask for a PIN when opening the app. Also hides the app in recent apps.'),
+          subtitle: Text(kIsWeb
+              ? 'Ask for a PIN when opening the app.'
+              : 'Ask for a PIN when opening the app. Also hides the app in recent apps.'),
           value: s.lockEnabled,
           onChanged: (on) async {
             if (on) {
@@ -244,9 +254,44 @@ class SettingsScreen extends ConsumerWidget {
     try {
       final contents = await _busy(context, 'Encrypting…',
           ref.read(backupServiceProvider).exportEncrypted(passphrase));
+      final fileName = 'lil-dipper-${LocalDate.today()}.${BackupService.fileExtension}';
+      final bytes = Uint8List.fromList(utf8.encode(contents));
+      if (kIsWeb) {
+        // Web: the share sheet (Save to Files on iPhone) needs a fresh tap,
+        // and the encryption above took too long to count as one.
+        if (!context.mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Backup ready'),
+            content: const Text('Save it somewhere safe, such as Files or iCloud Drive. '
+                'It is encrypted with your passphrase.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () async {
+                  final nav = Navigator.of(context);
+                  try {
+                    if (!await shareFile(bytes, fileName, 'application/octet-stream')) {
+                      await FilePicker.saveFile(
+                          fileName: fileName, bytes: bytes, mimeType: 'application/octet-stream');
+                    }
+                  } catch (e) {
+                    messenger.showSnackBar(SnackBar(content: Text('Saving failed: $e')));
+                  } finally {
+                    nav.pop();
+                  }
+                },
+                child: const Text('Save backup'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
       final uri = await FilePicker.saveFile(
-        fileName: 'lil-dipper-${LocalDate.today()}.${BackupService.fileExtension}',
-        bytes: Uint8List.fromList(utf8.encode(contents)),
+        fileName: fileName,
+        bytes: bytes,
         mimeType: 'application/octet-stream',
       );
       if (uri != null) messenger.showSnackBar(const SnackBar(content: Text('Encrypted backup saved')));

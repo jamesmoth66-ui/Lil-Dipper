@@ -30,7 +30,10 @@ Future<QueryExecutor> openAppDatabase(SecretStore secrets) async {
   var key = await secrets.read(dbKeyName);
   if (key == null) {
     // Encrypted data but no key: never overwrite it.
-    if (exists) throw DatabaseLockedException('indexeddb:$_idbName$_path');
+    if (exists) {
+      await fs.close(); // don't hold IndexedDB open (it would block a reset)
+      throw DatabaseLockedException('indexeddb:$_idbName$_path', keyMissing: true);
+    }
     key = randomSecret();
     await secrets.write(dbKeyName, key);
   }
@@ -47,7 +50,13 @@ Future<QueryExecutor> openAppDatabase(SecretStore secrets) async {
     if (exists) {
       try {
         applyDbKey(probe, key);
-      } on SqliteException {
+      } on SqliteException catch (e) {
+        // Only "file is not a database" means the key doesn't fit; anything
+        // else (e.g. a storage read error) is reported as itself, never as a
+        // locked database that could be reset.
+        if (e.resultCode != 26) rethrow;
+        probe.close();
+        await fs.close();
         throw DatabaseLockedException('indexeddb:$_idbName$_path');
       }
     }

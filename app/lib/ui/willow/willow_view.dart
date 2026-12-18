@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -8,7 +10,7 @@ class WillowController extends ChangeNotifier {
   void dropLeaf() => notifyListeners();
 }
 
-/// The animated willow scene. Animates at up to 30 fps while visible and
+/// The animated willow scene. Animates at about 30 fps while visible and
 /// stops entirely when the platform asks for reduced motion; then a single
 /// still frame is drawn and logging confirmation is a static ripple.
 class WillowView extends StatefulWidget {
@@ -37,7 +39,9 @@ class _WillowViewState extends State<WillowView>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onTick);
   double _time = 0;
-  Duration _lastFrame = Duration.zero;
+  Duration? _origin;
+  Timer? _wake;
+  bool _animating = false;
   final _drops = <LeafDrop>[];
   Rect _moonRect = Rect.zero;
   int _strandSeed = 0;
@@ -61,17 +65,37 @@ class _WillowViewState extends State<WillowView>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (reduce && _ticker.isActive) _ticker.stop();
-    if (!reduce && !_ticker.isActive) _ticker.start();
+    if (reduce && _animating) {
+      _animating = false;
+      _wake?.cancel();
+      _wake = null;
+      _ticker.stop();
+    } else if (!reduce && !_animating) {
+      _animating = true;
+      _ticker.start();
+    }
   }
 
-  void _onTick(Duration elapsed) {
-    // Throttle to ~30 fps: plenty for slow natural motion, half the work.
-    if (elapsed - _lastFrame < const Duration(milliseconds: 33)) return;
-    _lastFrame = elapsed;
+  /// ~30 fps: plenty for slow natural motion. After each frame the ticker is
+  /// stopped and restarted by a timer, so no frames at all are requested in
+  /// between. (Skipping ticks of a running ticker still made the engine
+  /// render every vsync: the 30 fps saved build and paint but not raster.)
+  static const _frameGap = Duration(milliseconds: 25);
+
+  void _onTick(Duration _) {
+    // The frame clock (not the ticker's elapsed time, which restarts with
+    // the ticker) keeps the motion continuous across pauses.
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    final origin = _origin ??= now;
+    _ticker.stop();
     setState(() {
-      _time = elapsed.inMicroseconds / 1e6;
+      _time = (now - origin).inMicroseconds / 1e6;
       _drops.removeWhere((d) => d.endsAt < _time);
+    });
+    _wake?.cancel();
+    _wake = Timer(_frameGap, () {
+      _wake = null;
+      if (mounted && _animating && !_ticker.isActive) _ticker.start();
     });
   }
 
@@ -92,6 +116,7 @@ class _WillowViewState extends State<WillowView>
   @override
   void dispose() {
     widget.controller?.removeListener(_onDrop);
+    _wake?.cancel();
     _ticker.dispose();
     super.dispose();
   }

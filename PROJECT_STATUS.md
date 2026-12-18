@@ -159,6 +159,9 @@ The full threat model is in [SECURITY.md](SECURITY.md).
 
 - **Android:** a signed APK for private sideloading (works now). Optional Play Console internal or closed testing. New personal accounts need **12 testers opted in for 14 days** before they can publish to production.
 - **iPhone:** a paid Apple Developer membership, a macOS build (cloud CI such as Codemagic or a GitHub macOS runner), and TestFlight. The first external build needs Beta App Review.
+  - **Decision (2026-12-15): web home-screen app instead, for now** (TestFlight's cost ruled it out).
+    - Built with `app/tool/build_web.sh` and hosted on Cloudflare Pages (free); setup is in `supabase/README.md` §6.
+    - Weaker key storage, no Face ID, reminders via Web Push. See SECURITY.md §5a.
 - **Windows:**
   - Option 1: an MSIX through the Microsoft Store, which is free for individuals and handles signing and updates.
   - Option 2: a direct installer. An unsigned Inno Setup installer triggers SmartScreen warnings. Azure Artifact Signing is not open to UK individuals.

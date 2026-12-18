@@ -3,8 +3,13 @@ import 'package:sqlite3/common.dart';
 /// Thrown when the database exists but can't be opened with the stored key
 /// (e.g. the OS keystore was wiped). The file is left untouched.
 class DatabaseLockedException implements Exception {
-  DatabaseLockedException(this.path);
+  DatabaseLockedException(this.path, {this.keyMissing = false});
   final String path;
+
+  /// True only when the stored key is gone altogether (e.g. the browser
+  /// cleared its storage), as opposed to a key that doesn't fit. Only then
+  /// does the web app offer to start fresh.
+  final bool keyMissing;
   @override
   String toString() => 'DatabaseLockedException($path)';
 }

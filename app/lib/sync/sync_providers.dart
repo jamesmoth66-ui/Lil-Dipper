@@ -76,7 +76,14 @@ final accountServiceProvider =
     Provider((ref) => AccountService(ref.watch(databaseProvider), ref.watch(secretStoreProvider)));
 
 String platformName() {
-  if (kIsWeb) return 'web';
+  if (kIsWeb) {
+    // "iOS web" etc., so the device list tells the home-screen app apart.
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.iOS => 'iOS web',
+      TargetPlatform.android => 'Android web',
+      _ => 'web',
+    };
+  }
   try {
     return Platform.operatingSystem;
   } catch (_) {
