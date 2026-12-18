@@ -299,7 +299,9 @@ class WillowPainter extends CustomPainter {
   static const _cx = 0.44, _crownTop = 0.11;
 
   /// Anchor of strand [s] on one of three canopy layers (0 back … 2 front).
-  Offset _anchor(int s, double w, double h) {
+  Offset _anchor(int s, double w, double h) => _anchorAt(s, w, h);
+
+  static Offset _anchorAt(int s, double w, double h) {
     final layer = s % 3;
     final u = _rand(s, 11);
     final wf = const [0.95, 0.80, 0.60][layer];
@@ -412,7 +414,9 @@ class WillowPainter extends CustomPainter {
       );
     }
 
-    // Hanging strands and leaves, back layer first.
+    // Hanging strands and leaves, back layer first. Everything that
+    // doesn't move comes from [_TreeGeometry], built once per size.
+    final g = _TreeGeometry.of(size, waterY);
     final strandPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(0.5, w * 0.0014);
@@ -420,57 +424,47 @@ class WillowPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeWidth = math.max(1.2, w * 0.0048);
     final step = reflected ? 2 : 1;
+    final density = p.density;
+    final ends = [0, 0, 0];
     for (var layer = 0; layer < 3; layer++) {
-      final tiers = [<double>[], <double>[], <double>[]];
+      ends.fillRange(0, 3, 0);
       strandPaint.color = tone(depth(p.trunk, layer)).withValues(alpha: 0.45);
+      final strands = Path();
       for (var s = layer; s < _strands; s += 3 * step) {
-        final anchor = _anchor(s, w, h);
-        final reach = waterY - h * 0.015 - anchor.dy;
-        final length =
-            reach *
-            (layer == 2
-                ? 0.80 + 0.2 * _rand(s, 12)
-                : 0.55 + 0.35 * _rand(s, 12));
-        final outward = (anchor.dx - cx) * 0.10;
-        final phase = _rand(s, 13) * math.pi * 2;
+        final st = g.strands[s];
+        final ax = st.anchor.dx, ay = st.anchor.dy;
         final sway =
-            (math.sin(time * (0.5 + 0.25 * _rand(s, 14)) + phase) * 0.018 +
-                0.008) *
+            (math.sin(time * st.speed + st.phase) * 0.018 + 0.008) *
             wind *
             w *
             (0.6 + 0.2 * layer);
-        Offset at(double t) => Offset(
-          anchor.dx + outward * t + sway * t * t,
-          anchor.dy + length * t,
-        );
-        final path = Path()..moveTo(anchor.dx, anchor.dy);
+        strands.moveTo(ax, ay);
         for (var k = 1; k <= 10; k++) {
-          final q = at(k / 10);
-          path.lineTo(q.dx, q.dy);
+          final t = k / 10;
+          strands.lineTo(ax + st.outward * t + sway * t * t, ay + st.length * t);
         }
-        canvas.drawPath(path, strandPaint);
 
-        final leafLen = w * 0.021;
-        for (var j = 0; j < _leavesPerStrand; j++) {
-          if (_rand(s, 100 + j) > p.density) continue;
-          final t = 0.04 + 0.96 * j / _leavesPerStrand;
-          final q = at(t);
-          final side = j.isEven ? 1.0 : -1.0;
-          final angle =
-              math.pi / 2 +
-              side * (0.22 + 0.25 * _rand(s, 200 + j)) +
-              sway * 0.003;
-          final len =
-              leafLen * (0.6 + 0.6 * _rand(s, 300 + j)) * (1 - 0.45 * t);
-          final tier = (_rand(s, 400 + j) * 3).floor().clamp(0, 2);
-          tiers[tier].addAll([
-            q.dx,
-            q.dy,
-            q.dx + math.cos(angle) * len,
-            q.dy + math.sin(angle) * len,
-          ]);
+        // Each leaf's angle turns with the sway: rotate its fixed direction.
+        final turn = sway * 0.003;
+        final ct = math.cos(turn), stn = math.sin(turn);
+        final leaves = st.leaves;
+        for (var i = 0; i < leaves.length; i += _TreeGeometry.stride) {
+          if (leaves[i] > density) continue;
+          final t = leaves[i + 1];
+          final c = leaves[i + 2], sn = leaves[i + 3], len = leaves[i + 4];
+          final tier = leaves[i + 5].toInt();
+          final qx = ax + st.outward * t + sway * t * t;
+          final qy = ay + st.length * t;
+          final buf = g.buffers[tier];
+          var n = ends[tier];
+          buf[n++] = qx;
+          buf[n++] = qy;
+          buf[n++] = qx + (c * ct - sn * stn) * len;
+          buf[n++] = qy + (sn * ct + c * stn) * len;
+          ends[tier] = n;
         }
       }
+      canvas.drawPath(strands, strandPaint);
       final colours = [
         p.foliage,
         Color.lerp(p.foliage, p.foliageLight, 0.5)!,
@@ -478,11 +472,12 @@ class WillowPainter extends CustomPainter {
         Color.lerp(p.foliageLight, p.accent, 0.55 * _weight(3))!,
       ];
       for (var i = 0; i < 3; i++) {
+        if (ends[i] == 0) continue;
         leafPaint.color = tone(depth(colours[i], layer))
             .withValues(alpha: reflected ? 0.42 : 0.88);
         canvas.drawRawPoints(
           ui.PointMode.lines,
-          Float32List.fromList(tiers[i]),
+          Float32List.sublistView(g.buffers[i], 0, ends[i]),
           leafPaint,
         );
       }
@@ -704,4 +699,87 @@ class WillowPainter extends CustomPainter {
       old.moonElongation != moonElongation ||
       old.atmosphere != atmosphere ||
       old.drops.length != drops.length;
+}
+
+/// The parts of the tree that never move for a given size: strand anchors,
+/// lengths and sway timing, and every leaf's place, direction and length.
+/// Hashing them every frame was most of the painter's work.
+class _TreeGeometry {
+  _TreeGeometry._(this.size, this.strands)
+      : buffers = List.generate(
+          3,
+          (_) => Float32List(WillowPainter._strands * WillowPainter._leavesPerStrand * 4),
+        );
+
+  final Size size;
+  final List<_Strand> strands;
+
+  /// Reused each frame for the three leaf colour tiers.
+  final List<Float32List> buffers;
+
+  /// Per leaf: density key, position along the strand, cos and sin of its
+  /// direction, length, colour tier.
+  static const stride = 6;
+
+  static _TreeGeometry? _last;
+
+  static _TreeGeometry of(Size size, double waterY) {
+    final last = _last;
+    if (last != null && last.size == size) return last;
+    return _last = _build(size, waterY);
+  }
+
+  static _TreeGeometry _build(Size size, double waterY) {
+    final w = size.width, h = size.height;
+    final cx = w * WillowPainter._cx;
+    double rand(int a, int b) => WillowPainter._rand(a, b);
+    final leafLen = w * 0.021;
+    const per = WillowPainter._leavesPerStrand;
+    return _TreeGeometry._(size, [
+      for (var s = 0; s < WillowPainter._strands; s++)
+        () {
+          final layer = s % 3;
+          final anchor = WillowPainter._anchorAt(s, w, h);
+          final reach = waterY - h * 0.015 - anchor.dy;
+          final leaves = Float64List(per * stride);
+          for (var j = 0; j < per; j++) {
+            final t = 0.04 + 0.96 * j / per;
+            final side = j.isEven ? 1.0 : -1.0;
+            final angle = math.pi / 2 + side * (0.22 + 0.25 * rand(s, 200 + j));
+            final o = j * stride;
+            leaves[o] = rand(s, 100 + j);
+            leaves[o + 1] = t;
+            leaves[o + 2] = math.cos(angle);
+            leaves[o + 3] = math.sin(angle);
+            leaves[o + 4] = leafLen * (0.6 + 0.6 * rand(s, 300 + j)) * (1 - 0.45 * t);
+            leaves[o + 5] = (rand(s, 400 + j) * 3).floor().clamp(0, 2).toDouble();
+          }
+          return _Strand(
+            anchor: anchor,
+            length: reach * (layer == 2 ? 0.80 + 0.2 * rand(s, 12) : 0.55 + 0.35 * rand(s, 12)),
+            outward: (anchor.dx - cx) * 0.10,
+            phase: rand(s, 13) * math.pi * 2,
+            speed: 0.5 + 0.25 * rand(s, 14),
+            leaves: leaves,
+          );
+        }(),
+    ]);
+  }
+}
+
+class _Strand {
+  const _Strand({
+    required this.anchor,
+    required this.length,
+    required this.outward,
+    required this.phase,
+    required this.speed,
+    required this.leaves,
+  });
+  final Offset anchor;
+  final double length;
+  final double outward;
+  final double phase;
+  final double speed;
+  final Float64List leaves;
 }

@@ -13,6 +13,9 @@ class WillowController extends ChangeNotifier {
 /// The animated willow scene. Animates at about 30 fps while visible and
 /// stops entirely when the platform asks for reduced motion; then a single
 /// still frame is drawn and logging confirmation is a static ripple.
+///
+/// It also pauses while scrolled out of sight. That check assumes the scene
+/// sits at the top of its scroll view, as it does on Today.
 class WillowView extends StatefulWidget {
   const WillowView({
     super.key,
@@ -42,6 +45,9 @@ class _WillowViewState extends State<WillowView>
   Duration? _origin;
   Timer? _wake;
   bool _animating = false;
+  bool _reduceMotion = false;
+  bool _scrolledAway = false;
+  ScrollPosition? _scroll;
   final _drops = <LeafDrop>[];
   Rect _moonRect = Rect.zero;
   int _strandSeed = 0;
@@ -64,15 +70,34 @@ class _WillowViewState extends State<WillowView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (reduce && _animating) {
-      _animating = false;
+    _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final scroll = Scrollable.maybeOf(context)?.position;
+    if (scroll != _scroll) {
+      _scroll?.removeListener(_onScroll);
+      _scroll = scroll?..addListener(_onScroll);
+    }
+    _updateAnimating();
+  }
+
+  void _onScroll() {
+    final height = context.size?.height;
+    final away = height != null && _scroll!.pixels >= height;
+    if (away == _scrolledAway) return;
+    _scrolledAway = away;
+    _updateAnimating();
+  }
+
+  /// Runs the clock only while motion is allowed and the scene is in view.
+  void _updateAnimating() {
+    final run = !_reduceMotion && !_scrolledAway;
+    if (run == _animating) return;
+    _animating = run;
+    if (run) {
+      if (!_ticker.isActive) _ticker.start();
+    } else {
       _wake?.cancel();
       _wake = null;
       _ticker.stop();
-    } else if (!reduce && !_animating) {
-      _animating = true;
-      _ticker.start();
     }
   }
 
@@ -100,7 +125,7 @@ class _WillowViewState extends State<WillowView>
   }
 
   void _onDrop() {
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduce = _reduceMotion;
     setState(() {
       _strandSeed = (_strandSeed + 17) % 72;
       // With reduced motion, show the ripple only (no falling movement).
@@ -116,6 +141,7 @@ class _WillowViewState extends State<WillowView>
   @override
   void dispose() {
     widget.controller?.removeListener(_onDrop);
+    _scroll?.removeListener(_onScroll);
     _wake?.cancel();
     _ticker.dispose();
     super.dispose();
