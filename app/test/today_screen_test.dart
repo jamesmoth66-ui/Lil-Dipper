@@ -223,4 +223,63 @@ void main() {
     expect(entries.writes.last.$2, Category.pill);
     expect(entries.writes.last.$3, isEmpty);
   });
+
+  group('insight cards', () {
+    final now = LocalDate.today();
+    PeriodRange p(String id, int ago, int len) =>
+        PeriodRange(id: id, start: now.addDays(-ago), end: now.addDays(-ago + len - 1));
+    final periods = [p('a', 86, 5), p('b', 58, 4), p('c', 28, 6), p('d', 0, 5)];
+    final logs = <int, Map<Category, Set<String>>>{
+      for (final ago in [86, 85, 58, 57, 28, 27]) now.addDays(-ago).epochDay: {Category.symptom: {'cramps'}},
+    };
+
+    Widget app(_Entries entries, Stream<Map<int, Map<Category, Set<String>>>> recent) => ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith((ref) => Stream.value(AppSettings({'onboarded': 'true'}))),
+            periodsProvider.overrideWith((ref) => Stream.value(periods)),
+            positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
+            recentLogsProvider.overrideWith((ref) => recent),
+            dayLogProvider.overrideWith(
+                (ref, day) => Stream.value(DayLog(day == now ? const {Category.symptom: {'headache'}} : const {}, null))),
+            entryRepositoryProvider.overrideWithValue(entries),
+          ],
+          child: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: MaterialApp(theme: ldTheme(Brightness.light), home: const Scaffold(body: TodayScreen())),
+          ),
+        );
+
+    testWidgets('show what was logged before and log a pattern for today, keeping other logs', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final entries = _Entries();
+      await tester.pumpWidget(app(entries, Stream.value(logs)));
+      await tester.pumpAndSettle();
+      final scroll = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text('FROM YOUR LOGS'), 200, scrollable: scroll);
+      expect(find.text('Day 1 of your period'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Log Cramps today'), 200, scrollable: scroll);
+      expect(find.text('Cramps around now?'), findsOneWidget);
+      expect(find.textContaining('in all 3 cycles you logged'), findsOneWidget);
+      await tester.tap(find.text('Log Cramps today'));
+      await tester.pumpAndSettle();
+      expect((entries.writes.last.$1, entries.writes.last.$2), (now, Category.symptom));
+      expect(entries.writes.last.$3, {'headache', 'cramps'});
+      expect(find.text('Cramps logged'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(entries.writes.last.$3, {'headache'});
+    });
+
+    testWidgets('nothing while the logs are still loading', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(app(_Entries(), const Stream.empty()));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      expect(find.text('FROM YOUR LOGS'), findsNothing);
+      expect(find.text('Day 1 of your period'), findsNothing);
+    });
+  });
 }

@@ -9,6 +9,7 @@ import '../domain/categories.dart';
 import '../domain/period_ranges.dart';
 import '../domain/predictions.dart';
 import '../domain/reminder_plan.dart';
+import '../domain/today_insights.dart';
 import '../services/reminder_service.dart';
 import 'backup.dart';
 import 'database.dart';
@@ -122,4 +123,22 @@ final reminderPlanProvider = Provider<List<PlannedReminder>>((ref) {
   return planReminders(settings, ref.watch(predictionProvider),
       kIsWeb ? DateTime(now.year, now.month, now.day) : now,
       pillTaken: taken);
+});
+
+/// Up to three insight cards for Today, without the ones hidden in
+/// settings. Null while anything is still loading, so nothing flashes.
+final todayInsightsProvider = Provider<List<TodayInsight>?>((ref) {
+  final periods = ref.watch(periodsProvider).value;
+  final logs = ref.watch(recentLogsProvider).value;
+  final settings = ref.watch(settingsProvider).value;
+  if (periods == null || logs == null || settings == null) return null;
+  final hidden = settings.hiddenCards;
+  return todayInsights(
+    periods: periods,
+    logs: logs,
+    today: ref.watch(todayProvider),
+    pill: settings.pillPack != null,
+    tags: settings.tagLabels,
+    max: 99,
+  ).where((i) => !hidden.contains(i.id)).take(3).toList();
 });

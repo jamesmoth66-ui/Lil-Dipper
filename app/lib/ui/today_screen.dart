@@ -14,9 +14,11 @@ import '../domain/categories.dart';
 import '../domain/cycle_phase.dart';
 import '../domain/period_ranges.dart';
 import '../domain/predictions.dart';
+import '../domain/today_insights.dart';
 import 'day_log_sheet.dart';
 import 'design/cycle_timeline.dart';
 import 'design/day_mark.dart';
+import 'design/option_icons.dart';
 import 'design/motion.dart';
 import 'design/phase_content.dart';
 import 'design/tokens.dart';
@@ -161,6 +163,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     _confirm('Period logged from ${formatShort(start)}');
   }
 
+  /// Adds an insight's option to [day], keeping what was already logged.
+  Future<void> _logFromInsight(LocalDate day, TodayInsight i) async {
+    final (category, key) = (i.category!, i.key!);
+    final entries = ref.read(entryRepositoryProvider);
+    final before = {...?ref.read(dayLogProvider(day)).value?.of(category)};
+    await entries.setValues(day, category, {...before, key});
+    _confirm('${i.label} logged', undo: () => entries.setValues(day, category, before));
+  }
+
   @override
   Widget build(BuildContext context) {
     final today = ref.watch(todayProvider);
@@ -170,6 +181,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final settings = ref.watch(settingsProvider).value;
     // Null while loading, so the card never flashes "not logged".
     final pillTaken = ref.watch(pillTakenDaysProvider).value;
+    final insights = ref.watch(todayInsightsProvider);
     final goal = settings?.goal ?? Goal.track;
     final cycle = TodayCycle.of(periods, prediction, today, pill: settings?.pillPack != null);
     final moon = MoonDay.forLocalDay(today.toDateTime());
@@ -268,11 +280,43 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   const SizedBox(height: LdSpace.xl),
                   Text('THIS CYCLE', style: LdType.label(scheme.onSurfaceVariant)),
                   const SizedBox(height: LdSpace.sm),
-                  _Timeline(cycle: cycle, today: today, onTapDay: (d) => showDayLogSheet(context, d)),
+                  // Keyed by the cycle start so a new cycle scrolls back to today.
+                  _Timeline(
+                    key: ValueKey(cycle.current!.start),
+                    cycle: cycle,
+                    today: today,
+                    onTapDay: (d) => showDayLogSheet(context, d),
+                  ),
                 ],
                 if (prediction != null) ...[
                   const SizedBox(height: LdSpace.lg),
                   _PredictionCard(prediction: prediction, today: today, onPeriod: cycle.onPeriod, goal: goal),
+                ],
+                if (insights != null && insights.isNotEmpty) ...[
+                  const SizedBox(height: LdSpace.xl),
+                  Text('FROM YOUR LOGS', style: LdType.label(scheme.onSurfaceVariant)),
+                  const SizedBox(height: LdSpace.sm),
+                  for (final i in insights)
+                    Padding(
+                      key: ValueKey(i.id),
+                      padding: const EdgeInsets.only(bottom: LdSpace.sm),
+                      child: FadeIn(
+                        child: _InsightCard(
+                          insight: i,
+                          onLog: i.kind == TodayInsightKind.pattern ? () => _logFromInsight(today, i) : null,
+                          onHide: () async {
+                            final undo = await _toggleCardPref('cards_hidden', i.id, settings);
+                            if (undo != null) {
+                              _confirm(
+                                i.label == null ? 'Hidden. You won\'t see this note again' : 'Hidden. No more notes about ${i.label}',
+                                undo: undo,
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  Text('Based on what you logged. A guide, not a diagnosis.', style: text.bodySmall),
                 ],
                 const SizedBox(height: LdSpace.xl),
                 Text('HOW DOES TODAY FEEL?', style: LdType.label(scheme.onSurfaceVariant)),
@@ -333,9 +377,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       _PhaseCardView(
                         card: c,
                         liked: settings?.likedCards.contains(c.id) ?? false,
-                        onLike: () => _toggleCardPref('cards_liked', c, settings),
+                        onLike: () => _toggleCardPref('cards_liked', c.id, settings),
                         onHide: () async {
-                          final undo = await _toggleCardPref('cards_hidden', c, settings);
+                          final undo = await _toggleCardPref('cards_hidden', c.id, settings);
                           if (undo != null) _confirm('Hidden. You won\'t see "${c.title}" again', undo: undo);
                         },
                       ),
@@ -360,14 +404,14 @@ extension on _TodayScreenState {
     return [...cards.where((c) => liked.contains(c.id)), ...cards.where((c) => !liked.contains(c.id))];
   }
 
-  /// Flips [card] in the `cards_hidden` / `cards_liked` list and returns an
+  /// Flips [id] in the `cards_hidden` / `cards_liked` list and returns an
   /// undo that writes the list back as it was. Does nothing (returns null)
   /// until settings have loaded, so an early tap can't wipe the stored list.
-  Future<Future<void> Function()?> _toggleCardPref(String key, PhaseCard card, AppSettings? s) async {
+  Future<Future<void> Function()?> _toggleCardPref(String key, String id, AppSettings? s) async {
     if (s == null) return null;
     final before = key == 'cards_hidden' ? s.hiddenCards : s.likedCards;
     final next = {...before};
-    if (!next.remove(card.id)) next.add(card.id);
+    if (!next.remove(id)) next.add(id);
     LdHaptics.select();
     // Captured now: the undo may run after this screen is gone.
     final repo = ref.read(settingsRepositoryProvider);
@@ -378,7 +422,7 @@ extension on _TodayScreenState {
 
 /// The cycle so far plus its predicted rest, as a day strip.
 class _Timeline extends ConsumerWidget {
-  const _Timeline({required this.cycle, required this.today, required this.onTapDay});
+  const _Timeline({super.key, required this.cycle, required this.today, required this.onTapDay});
   final TodayCycle cycle;
   final LocalDate today;
   final ValueChanged<LocalDate> onTapDay;
@@ -704,6 +748,68 @@ class _PhaseCardView extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One note from [todayInsights], with "Log" for patterns and "Hide".
+class _InsightCard extends StatelessWidget {
+  const _InsightCard({required this.insight, required this.onHide, this.onLog});
+  final TodayInsight insight;
+  final VoidCallback onHide;
+  final VoidCallback? onLog;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final i = insight;
+    final (icon, color) = switch (i.kind) {
+      TodayInsightKind.periodLength => (Icons.water_drop_outlined, periodColor),
+      TodayInsightKind.lastCycle => (Icons.autorenew, scheme.primary),
+      TodayInsightKind.pattern => (optionIcon(i.category!, i.key!) ?? categoryIcon(i.category!), scheme.primary),
+    };
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(LdSpace.lg, LdSpace.md, LdSpace.sm, LdSpace.xs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, color: color, size: 22)),
+                const SizedBox(width: LdSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(i.title, style: text.titleSmall),
+                      const SizedBox(height: LdSpace.xs),
+                      Text(i.body, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(onPressed: onHide, child: const Text('Hide')),
+                if (onLog != null)
+                  Flexible(
+                    child: TextButton.icon(
+                      onPressed: onLog,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: Text('Log ${i.label} today', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
