@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:intl/intl.dart';
 
 import '../core/local_date.dart';
 import '../data/providers.dart';
@@ -45,6 +46,32 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
+  /// Shows [month]: slides when it's close, jumps when it's far.
+  void _showMonth(LocalDate month) {
+    final target = _origin + (month.year - _baseMonth.year) * 12 + month.month - _baseMonth.month;
+    if (target == _page) return;
+    LdHaptics.select();
+    if (reduceMotion(context) || (target - _page).abs() > 2) {
+      _pages.jumpToPage(target);
+    } else {
+      _pages.animateToPage(target, duration: LdMotion.medium, curve: LdMotion.curve);
+    }
+  }
+
+  void _goToday(LocalDate today) {
+    _showMonth(today.firstOfMonth);
+    setState(() => _selected = today);
+  }
+
+  Future<void> _pickMonth(LocalDate shown, LocalDate today) async {
+    final picked = await showModalBottomSheet<LocalDate>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => _MonthPicker(shown: shown, today: today),
+    );
+    if (picked != null && mounted) _showMonth(picked);
+  }
+
   Future<void> _tapDay(LocalDate d, LocalDate today) async {
     if (_editing) {
       if (d.isAfter(today)) return;
@@ -75,8 +102,32 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               onPressed: () => _goMonths(-1),
             ),
             Expanded(
-              child: AnimatedValueText(formatMonth(month), textAlign: TextAlign.center, style: text.titleMedium),
+              child: Center(
+                child: Semantics(
+                  button: true,
+                  hint: 'Choose a month',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(LdRadius.chip),
+                    onTap: () => _pickMonth(month, today),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: LdSpace.sm),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(child: AnimatedValueText(formatMonth(month), style: text.titleMedium)),
+                            Icon(Icons.arrow_drop_down, color: scheme.onSurfaceVariant),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
+            if (month != today.firstOfMonth || (_selected != null && _selected != today))
+              TextButton(onPressed: () => _goToday(today), child: const Text('Today')),
             IconButton(
               tooltip: 'Next month',
               icon: const Icon(Icons.chevron_right),
@@ -104,6 +155,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 today: today,
                 selected: _editing ? null : selected,
                 cell: cell,
+                editing: _editing,
                 onTap: (d) => _tapDay(d, today),
               ),
             ),
@@ -146,9 +198,11 @@ class _MonthGrid extends ConsumerWidget {
     required this.today,
     required this.selected,
     required this.cell,
+    required this.editing,
     required this.onTap,
   });
 
+  final bool editing;
   final LocalDate month;
   final LocalDate today;
   final LocalDate? selected;
@@ -176,10 +230,12 @@ class _MonthGrid extends ConsumerWidget {
             return SizedBox.square(
               dimension: cell,
               child: Semantics(
-                button: true,
+                // In edit mode future days can't be marked, so they aren't buttons.
+                button: !(editing && future),
                 selected: d == selected,
                 label: '${formatLong(d)}${k.isEmpty ? '' : ', $k'}'
                     '${hasLog ? ', has entries' : ''}${d == today ? ', today' : ''}',
+                hint: editing && !future ? 'Double tap to mark or unmark as a period day' : null,
                 excludeSemantics: true,
                 child: PressScale(
                   scale: 0.9,
@@ -251,7 +307,8 @@ class _DayPanel extends ConsumerWidget {
       if (log != null)
         for (final c in Category.values)
           if (c != Category.note)
-            for (final v in log.of(c)) optionLabel(c, v),
+            for (final v in log.of(c))
+              optionLabel(c, v, fahrenheit: ref.watch(settingsProvider).value?.fahrenheit ?? false),
     ];
     final note = log?.note ?? '';
 
@@ -285,6 +342,8 @@ class _DayPanel extends ConsumerWidget {
               const SizedBox(height: LdSpace.md),
               if (future)
                 Text('Future days show estimates only.', style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 14))
+              else if (log == null)
+                const SizedBox(height: 20)
               else if (entries.isEmpty && note.isEmpty)
                 Text('Nothing logged.', style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 14))
               else ...[
@@ -356,6 +415,109 @@ class _Legend extends StatelessWidget {
         item(DayKind.none, 'Logged', log: true),
         item(DayKind.none, 'Today', today: true),
       ],
+    );
+  }
+}
+
+/// Year stepper plus a grid of months; months with a recorded period carry
+/// a dot (and say so to screen readers).
+class _MonthPicker extends ConsumerStatefulWidget {
+  const _MonthPicker({required this.shown, required this.today});
+  final LocalDate shown;
+  final LocalDate today;
+
+  @override
+  ConsumerState<_MonthPicker> createState() => _MonthPickerState();
+}
+
+class _MonthPickerState extends ConsumerState<_MonthPicker> {
+  late int _year = widget.shown.year;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final periods = ref.watch(periodsProvider).value ?? const [];
+    final withPeriod = <int>{
+      for (final p in periods)
+        for (var m = p.start.firstOfMonth; !m.isAfter(p.end); m = m.addMonths(1)) m.year * 12 + m.month,
+    };
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(LdSpace.lg, 0, LdSpace.lg, LdSpace.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Previous year',
+                  onPressed: () => setState(() => _year--),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(child: Text('$_year', textAlign: TextAlign.center, style: text.titleLarge)),
+                IconButton(
+                  tooltip: 'Next year',
+                  onPressed: _year >= widget.today.year + 1 ? null : () => setState(() => _year++),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            const SizedBox(height: LdSpace.sm),
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 4,
+              childAspectRatio: 1.6,
+              mainAxisSpacing: LdSpace.sm,
+              crossAxisSpacing: LdSpace.sm,
+              children: [
+                for (var m = 1; m <= 12; m++)
+                  Builder(builder: (context) {
+                    final date = LocalDate(_year, m, 1);
+                    final isShown = date == widget.shown.firstOfMonth;
+                    final isThisMonth = date == widget.today.firstOfMonth;
+                    final hasPeriod = withPeriod.contains(_year * 12 + m);
+                    final name = DateFormat.MMM().format(date.toDateTime());
+                    return Semantics(
+                      selected: isShown,
+                      label: '${DateFormat.MMMM().format(date.toDateTime())} $_year'
+                          '${hasPeriod ? ', period recorded' : ''}${isThisMonth ? ', this month' : ''}',
+                      excludeSemantics: true,
+                      button: true,
+                      child: Material(
+                        color: isShown ? scheme.primaryContainer : Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(LdRadius.chip),
+                          side: isThisMonth ? BorderSide(color: scheme.primary, width: 1.5) : BorderSide.none,
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(LdRadius.chip),
+                          onTap: () => Navigator.pop(context, date),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(name, style: text.titleSmall?.copyWith(color: isShown ? scheme.onPrimaryContainer : null)),
+                              const SizedBox(height: 3),
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: hasPeriod ? LdColors.period : Colors.transparent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

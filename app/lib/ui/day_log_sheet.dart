@@ -200,7 +200,7 @@ class _DayBodyState extends ConsumerState<_DayBody> {
         _open.contains(c) ||
         log.of(c).isNotEmpty ||
         _primary.contains(c) ||
-        (c == Category.ovulationTest && goal == Goal.conceive);
+        ((c == Category.ovulationTest || c == Category.temperature) && goal == Goal.conceive);
 
     final sections = [
       Category.flow,
@@ -209,6 +209,7 @@ class _DayBodyState extends ConsumerState<_DayBody> {
       Category.feeling,
       Category.discharge,
       Category.ovulationTest,
+      Category.temperature,
       Category.sex,
     ];
 
@@ -243,7 +244,14 @@ class _DayBodyState extends ConsumerState<_DayBody> {
                 count: log.of(c).length,
                 onToggle: () => setState(() => _open.contains(c) ? _open.remove(c) : _open.add(c)),
                 hint: c == Category.flow && !isPeriod ? 'Spotting can happen outside a period.' : null,
-                child: _Chips(
+                child: c == Category.temperature
+                    ? _TemperatureField(
+                        key: ValueKey(widget.day.epochDay),
+                        day: widget.day,
+                        celsius: double.tryParse(log.of(c).firstOrNull ?? ''),
+                        fahrenheit: ref.watch(settingsProvider).value?.fahrenheit ?? false,
+                      )
+                    : _Chips(
                   day: widget.day,
                   category: c,
                   options: c == Category.flow && !isPeriod
@@ -484,4 +492,154 @@ class _NoteFieldState extends ConsumerState<_NoteField> {
           _debounce = Timer(const Duration(milliseconds: 600), _save);
         },
       );
+}
+
+/// Basal temperature for the day: type it, step it by a tenth, or clear it.
+/// Stored in Celsius; shown in the chosen unit, which can be switched here.
+class _TemperatureField extends ConsumerStatefulWidget {
+  const _TemperatureField({super.key, required this.day, required this.celsius, required this.fahrenheit});
+  final LocalDate day;
+  final double? celsius;
+  final bool fahrenheit;
+
+  @override
+  ConsumerState<_TemperatureField> createState() => _TemperatureFieldState();
+}
+
+class _TemperatureFieldState extends ConsumerState<_TemperatureField> {
+  late final _controller = TextEditingController(text: _display(widget.celsius));
+  String? _error;
+
+  String _display(double? c) =>
+      c == null ? '' : (widget.fahrenheit ? cToF(c).toStringAsFixed(1) : c.toStringAsFixed(2));
+
+  @override
+  void didUpdateWidget(_TemperatureField old) {
+    super.didUpdateWidget(old);
+    if (old.fahrenheit != widget.fahrenheit || old.celsius != widget.celsius) {
+      _controller.text = _display(widget.celsius);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save(double? celsius) {
+    final repo = ref.read(entryRepositoryProvider);
+    if (celsius == null) {
+      repo.setValues(widget.day, Category.temperature, const {});
+      setState(() => _error = null);
+      return;
+    }
+    if (celsius < minTemperatureC || celsius > maxTemperatureC) {
+      setState(() => _error = widget.fahrenheit ? 'Use a value between 93.2 and 107.6 °F' : 'Use a value between 34 and 42 °C');
+      return;
+    }
+    setState(() => _error = null);
+    LdHaptics.select();
+    repo.setValues(widget.day, Category.temperature, {temperatureKey(celsius)});
+  }
+
+  void _submit() {
+    final raw = _controller.text.trim().replaceAll(',', '.');
+    if (raw.isEmpty) return _save(null);
+    final v = double.tryParse(raw);
+    if (v == null) {
+      setState(() => _error = 'Enter a number, like ${widget.fahrenheit ? '97.7' : '36.50'}');
+      return;
+    }
+    _save(widget.fahrenheit ? fToC(v) : v);
+  }
+
+  void _step(int dir) {
+    // A tenth of a degree in the shown unit.
+    final base = widget.celsius ?? (widget.fahrenheit ? fToC(97.7) : 36.5);
+    final shown = widget.fahrenheit ? cToF(base) : base;
+    final next = ((shown * 10).round() + (widget.celsius == null ? 0 : dir)) / 10;
+    _save(widget.fahrenheit ? fToC(next) : next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final unit = widget.fahrenheit ? '°F' : '°C';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            IconButton.outlined(
+              tooltip: 'Lower by 0.1',
+              onPressed: widget.celsius == null ? null : () => _step(-1),
+              icon: const Icon(Icons.remove),
+            ),
+            const SizedBox(width: LdSpace.sm),
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: TextInputAction.done,
+                textAlign: TextAlign.center,
+                decoration: InputDecoration(
+                  labelText: 'Temperature',
+                  suffixText: unit,
+                  errorText: _error,
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onSubmitted: (_) => _submit(),
+                onTapOutside: (_) {
+                  FocusScope.of(context).unfocus();
+                  if (_controller.text.trim() != _display(widget.celsius)) _submit();
+                },
+              ),
+            ),
+            const SizedBox(width: LdSpace.sm),
+            IconButton.outlined(
+              tooltip: widget.celsius == null ? 'Add a typical value' : 'Raise by 0.1',
+              onPressed: () => _step(1),
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+        const SizedBox(height: LdSpace.xs),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Best taken at the same time each morning, before getting up.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: const [
+                ButtonSegment(value: false, label: Text('°C')),
+                ButtonSegment(value: true, label: Text('°F')),
+              ],
+              selected: {widget.fahrenheit},
+              onSelectionChanged: (v) {
+                LdHaptics.select();
+                ref.read(settingsRepositoryProvider).setAll({'temp_unit': v.first ? 'f' : 'c'});
+              },
+            ),
+          ],
+        ),
+        if (widget.celsius != null)
+          TextButton.icon(
+            onPressed: () {
+              _controller.clear();
+              _save(null);
+            },
+            icon: const Icon(Icons.close, size: 18),
+            label: const Text('Clear temperature'),
+          ),
+      ],
+    );
+  }
 }

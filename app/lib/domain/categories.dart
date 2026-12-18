@@ -8,6 +8,9 @@ enum Category {
   sex('Sex', single: true),
   ovulationTest('Ovulation test', single: true),
   feeling('How the day feels', single: true),
+  // Basal body temperature. The value is degrees Celsius, two decimals,
+  // e.g. '36.55'; shown in the user's chosen unit.
+  temperature('Temperature', single: true),
   note('Note', single: true);
 
   const Category(this.label, {this.single = false});
@@ -84,8 +87,23 @@ const Map<Category, List<CategoryOption>> categoryOptions = {
   ],
 };
 
-String optionLabel(Category c, String key) =>
-    categoryOptions[c]?.where((o) => o.key == key).firstOrNull?.label ?? key;
+String optionLabel(Category c, String key, {bool fahrenheit = false}) => c == Category.temperature
+    ? formatTemperature(double.tryParse(key), fahrenheit: fahrenheit)
+    : categoryOptions[c]?.where((o) => o.key == key).firstOrNull?.label ?? key;
+
+/// Plausible basal temperatures, in Celsius.
+const minTemperatureC = 34.0, maxTemperatureC = 42.0;
+
+double cToF(double c) => c * 9 / 5 + 32;
+double fToC(double f) => (f - 32) * 5 / 9;
+
+/// The stored form of a temperature: Celsius with two decimals.
+String temperatureKey(double celsius) => celsius.toStringAsFixed(2);
+
+String formatTemperature(double? celsius, {bool fahrenheit = false}) {
+  if (celsius == null) return '–';
+  return fahrenheit ? '${cToF(celsius).toStringAsFixed(1)} °F' : '${celsius.toStringAsFixed(2)} °C';
+}
 
 /// Flow levels that count as a period day (spotting does not).
 const periodFlowKeys = {'light', 'medium', 'heavy'};

@@ -222,6 +222,9 @@ class AppSettings {
   Goal get goal => Goal.values.asNameMap()[_map['goal']] ?? Goal.track;
 
   bool _flag(String key) => _map[key] == 'true';
+
+  /// Temperature unit: 'f' for Fahrenheit, anything else Celsius.
+  bool get fahrenheit => _map['temp_unit'] == 'f';
   Set<String> _list(String key) => {...?_map[key]?.split('|').where((s) => s.isNotEmpty)};
 
   /// Phase cards marked "Not for me" / "Useful" (ids: `kind:title`).

@@ -34,6 +34,10 @@ List<CycleRecord> cycleHistory(Iterable<PeriodRange> periods, LocalDate today) {
   ];
 }
 
+/// Cycles longer than this are shown but left out of averages and
+/// regularity: one long gap (a missed log, a pause) would skew them.
+const longCycleDays = 60;
+
 enum RegularityLevel { unknown, regular, somewhat, varies }
 
 class Regularity {

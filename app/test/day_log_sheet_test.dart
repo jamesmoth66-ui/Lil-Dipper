@@ -100,4 +100,28 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Heavy'), findsOneWidget);
   });
+
+  testWidgets('temperature: typed value saves in Celsius; out of range is refused', (tester) async {
+    final entries = _Entries();
+    await tester.pumpWidget(_sheet(entries, periods: const []));
+    await tester.pumpAndSettle();
+    final scroll = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Temperature'), 200, scrollable: scroll);
+    await tester.tap(find.text('Temperature'));
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'Temperature');
+    await tester.scrollUntilVisible(field, 200, scrollable: scroll);
+    await tester.enterText(field, '45');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(find.text('Use a value between 34 and 42 °C'), findsOneWidget);
+    expect(entries.writes, isEmpty);
+
+    await tester.enterText(field, '36,6');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    final (_, cat, values) = entries.writes.single;
+    expect(cat, Category.temperature);
+    expect(values, {'36.60'});
+  });
 }

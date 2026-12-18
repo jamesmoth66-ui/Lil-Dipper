@@ -56,4 +56,12 @@ void main() {
     expect(logPatterns([p(0, 5)], byDay), isEmpty);
     expect(logPatterns(const [], byDay), isEmpty);
   });
+
+  test('temperature labels and conversion', () {
+    expect(optionLabel(Category.temperature, '36.55'), '36.55 °C');
+    expect(optionLabel(Category.temperature, '36.55', fahrenheit: true), '97.8 °F');
+    expect(temperatureKey(fToC(98.1)), '36.72');
+    expect(cToF(double.parse(temperatureKey(fToC(98.1)))).toStringAsFixed(1), '98.1');
+    expect(formatTemperature(null), '–');
+  });
 }
