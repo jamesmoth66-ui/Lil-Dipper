@@ -49,4 +49,41 @@ void main() {
       expect(find.widgetWithText(TextButton, 'Today'), findsNothing);
     }
   });
+
+  testWidgets('legend drops Fertile and Ovulation while tracking a pill', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final today = LocalDate.today();
+    Future<void> pump(Map<String, String> settings) async {
+      await tester.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          todayProvider.overrideWithValue(today),
+          periodsProvider.overrideWith((ref) => Stream.value([PeriodRange(start: today.addDays(-10), end: today.addDays(-6))])),
+          settingsProvider.overrideWith((ref) => Stream.value(AppSettings(settings))),
+          positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
+          dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
+          monthEntryDaysProvider.overrideWith((ref, month) => Stream.value(const <int>{})),
+        ],
+        child: MaterialApp(
+          theme: ldTheme(Brightness.light),
+          home: const MediaQuery(
+            data: MediaQueryData(size: Size(412, 1400), disableAnimations: true),
+            child: Scaffold(body: CalendarScreen()),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await pump(const {});
+    expect(find.text('Fertile'), findsOneWidget);
+    expect(find.text('Ovulation'), findsOneWidget);
+
+    await pump({'pill_pack_start': '${today.addDays(-10)}', 'pill_active_days': '21', 'pill_free_days': '7'});
+    expect(find.text('Fertile'), findsNothing);
+    expect(find.text('Ovulation'), findsNothing);
+    expect(find.text('Predicted'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('fertile window|estimated ovulation')), findsNothing);
+  });
 }

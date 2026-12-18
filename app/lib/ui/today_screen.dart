@@ -28,14 +28,28 @@ import 'willow/willow_view.dart';
 /// Where today sits in the cycle, worked out from logged periods and the
 /// prediction. Null fields mean there is not enough data yet.
 class TodayCycle {
-  const TodayCycle({this.cycleDay, this.position, this.current, this.onPeriod = false, this.fertile = false});
+  const TodayCycle({
+    this.cycleDay,
+    this.position,
+    this.current,
+    this.onPeriod = false,
+    this.fertile = false,
+    this.showPhase = true,
+  });
   final int? cycleDay;
   final PhasePosition? position;
   final PeriodRange? current;
   final bool onPeriod;
   final bool fertile;
 
-  static TodayCycle of(List<PeriodRange> periods, Prediction? prediction, LocalDate today) {
+  /// False on the pill: the willow still follows the cycle's seasons, but
+  /// phase names such as "Ovulation" would not describe what the body does.
+  final bool showPhase;
+
+  /// "Ovulation", "Luteal"…, or null when unknown or hidden.
+  String? get phaseLabel => showPhase ? position?.phase.label : null;
+
+  static TodayCycle of(List<PeriodRange> periods, Prediction? prediction, LocalDate today, {bool pill = false}) {
     final cycleDay = PeriodRanges.cycleDay(periods, today);
     final current = PeriodRanges.latestStartedBy(periods, today);
     if (cycleDay == null || current == null) return const TodayCycle();
@@ -55,7 +69,14 @@ class TodayCycle {
       );
       fertile = !onPeriod && (window?.contains(today) ?? false);
     }
-    return TodayCycle(cycleDay: cycleDay, position: position, current: current, onPeriod: onPeriod, fertile: fertile);
+    return TodayCycle(
+      cycleDay: cycleDay,
+      position: position,
+      current: current,
+      onPeriod: onPeriod,
+      fertile: !pill && fertile,
+      showPhase: !pill,
+    );
   }
 }
 
@@ -150,7 +171,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     // Null while loading, so the card never flashes "not logged".
     final pillTaken = ref.watch(pillTakenDaysProvider).value;
     final goal = settings?.goal ?? Goal.track;
-    final cycle = TodayCycle.of(periods, prediction, today);
+    final cycle = TodayCycle.of(periods, prediction, today, pill: settings?.pillPack != null);
     final moon = MoonDay.forLocalDay(today.toDateTime());
     final phase = cycle.position?.phase;
     final feelingKey = log?.of(Category.feeling).firstOrNull;
@@ -192,7 +213,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     onMoonTap: showMoon,
                     semanticLabel: phase == null
                         ? 'Willow at night. ${moon.phase.label}.'
-                        : 'Willow in ${phase.season.toLowerCase()}, ${phase.label} phase. ${moon.phase.label}.',
+                        : cycle.phaseLabel == null
+                            ? 'Willow in ${phase.season.toLowerCase()}. ${moon.phase.label}.'
+                            : 'Willow in ${phase.season.toLowerCase()}, ${cycle.phaseLabel} phase. ${moon.phase.label}.',
                   ),
                   SafeArea(
                     child: Padding(
@@ -293,7 +316,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 ],
                 if (phase != null) ...[
                   const SizedBox(height: LdSpace.xl),
-                  Text('FOR THIS PHASE', style: LdType.label(scheme.onSurfaceVariant)),
+                  Text(cycle.showPhase ? 'FOR THIS PHASE' : 'FOR TODAY', style: LdType.label(scheme.onSurfaceVariant)),
                 ],
               ],
             ),
@@ -463,7 +486,7 @@ void _showMoonSheet(BuildContext context, MoonDay moon, TodayCycle cycle) {
                   Chip(label: Text('${(moon.illumination * 100).round()}% lit')),
                   Chip(label: Text('Moon in ${moon.sign.label}')),
                   if (cycle.cycleDay != null) Chip(label: Text('Cycle day ${cycle.cycleDay}')),
-                  if (cycle.position != null) Chip(label: Text('${cycle.position!.phase.label} phase')),
+                  if (cycle.phaseLabel != null) Chip(label: Text('${cycle.phaseLabel} phase')),
                 ],
               ),
               if (alignment != null) ...[
@@ -513,9 +536,9 @@ class _CycleGlass extends StatelessWidget {
       final label = c.onPeriod ? 'PERIOD' : 'CYCLE DAY';
       final number = c.onPeriod ? 'Day ${today.daysSince(c.current!.start) + 1}' : '${c.cycleDay}';
       final detail = [
-        if (c.position != null) '${c.position!.phase.label} phase',
+        if (c.phaseLabel != null) '${c.phaseLabel} phase',
         if (c.fertile) 'Fertile window',
-        if (c.position != null) 'Estimated',
+        if (c.phaseLabel != null) 'Estimated',
       ].join(' · ');
       summary = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -700,7 +723,10 @@ class _PredictionCard extends StatelessWidget {
     final p = prediction;
     final next = p.next;
     final untilNext = next.start.daysSince(today);
-    final window = p.windows.firstWhere((w) => !w.end.isBefore(today), orElse: () => p.windows.last);
+    // Empty on the pill: no fertile-window row.
+    final window = p.windows.isEmpty
+        ? null
+        : p.windows.firstWhere((w) => !w.end.isBefore(today), orElse: () => p.windows.last);
 
     final rows = <(IconData, Color, String, String?)>[
       if (!onPeriod)
@@ -716,18 +742,19 @@ class _PredictionCard extends StatelessWidget {
         )
       else
         (Icons.water_drop_outlined, periodColor, 'Next period around ${formatShort(next.start)}', '± ${days(p.spread)}'),
-      (
-        Icons.spa_outlined,
-        fertileColor,
-        window.ovulation == today
-            ? 'Ovulation day (estimate)'
-            : window.contains(today)
-                ? 'Fertile window'
-                : 'Fertile window in ${days(window.start.daysSince(today))}',
-        window.confirmed
-            ? 'Ovulation ${formatShort(window.ovulation)}, from your LH test'
-            : 'Ovulation expected ${formatShort(window.ovulation)}',
-      ),
+      if (window != null)
+        (
+          Icons.spa_outlined,
+          fertileColor,
+          window.ovulation == today
+              ? 'Ovulation day (estimate)'
+              : window.contains(today)
+                  ? 'Fertile window'
+                  : 'Fertile window in ${days(window.start.daysSince(today))}',
+          window.confirmed
+              ? 'Ovulation ${formatShort(window.ovulation)}, from your LH test'
+              : 'Ovulation expected ${formatShort(window.ovulation)}',
+        ),
     ];
 
     final notes = [
@@ -736,6 +763,7 @@ class _PredictionCard extends StatelessWidget {
       else
         'Based on your last ${p.basedOnCycles} cycles (average ${days(p.cycleLength)}).',
       if (p.irregular) 'Your cycles vary quite a lot, so these dates are less certain.',
+      if (window == null) 'The pill usually stops ovulation, so fertile-window estimates are off while you track it.',
       if (goal == Goal.avoid) 'Predictions are estimates and are not a method of contraception.',
     ];
 

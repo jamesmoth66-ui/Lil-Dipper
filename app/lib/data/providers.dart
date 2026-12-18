@@ -91,7 +91,7 @@ final predictionProvider = Provider<Prediction?>((ref) {
   final periods = ref.watch(periodsProvider).value;
   final settings = ref.watch(settingsProvider).value;
   if (periods == null || settings == null) return null;
-  return Predictions.compute(
+  final prediction = Predictions.compute(
     PredictionInputs(
       periods: periods,
       statedCycleLength: settings.cycleLength,
@@ -100,6 +100,8 @@ final predictionProvider = Provider<Prediction?>((ref) {
     ),
     ref.watch(todayProvider),
   );
+  // On the pill there is usually no ovulation to estimate.
+  return settings.pillPack == null ? prediction : prediction?.withoutFertileWindows();
 });
 
 final backupServiceProvider = Provider((ref) => BackupService(ref.watch(databaseProvider)));

@@ -48,6 +48,20 @@ void main() {
       }
     });
 
+    test('on the pill: no phase name and no fertile window, willow season kept', () {
+      // Cycle day 14 of 28: the fertile window without the pill.
+      final periods = [
+        PeriodRange(start: today.addDays(-41), end: today.addDays(-37)),
+        PeriodRange(start: today.addDays(-13), end: today.addDays(-9)),
+      ];
+      final off = TodayCycle.of(periods, predict(periods), today);
+      expect((off.fertile, off.phaseLabel), (true, 'Ovulation'));
+      final on = TodayCycle.of(periods, predict(periods).withoutFertileWindows(), today, pill: true);
+      expect(on.fertile, isFalse);
+      expect(on.phaseLabel, isNull);
+      expect(on.position, isNotNull, reason: 'the willow still changes season');
+    });
+
     test('a long period stays menstrual while still bleeding', () {
       final periods = [PeriodRange(start: today.addDays(-8), end: today)];
       final c = TodayCycle.of(periods, predict(periods), today);
@@ -129,6 +143,47 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.textContaining('late'), findsWidgets);
     expect(find.text('THIS CYCLE'), findsNothing);
+  });
+
+  testWidgets('on the pill Today hides fertile and ovulation estimates, keeps the period', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final now = LocalDate.today();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith((ref) => Stream.value(AppSettings({
+              'onboarded': 'true',
+              'pill_pack_start': '${now.addDays(-13)}',
+              'pill_active_days': '21',
+              'pill_free_days': '7',
+            }))),
+        // Cycle day 14: fertile window and ovulation phase without the pill.
+        periodsProvider.overrideWith((ref) => Stream.value([
+              PeriodRange(id: 'a', start: now.addDays(-41), end: now.addDays(-37)),
+              PeriodRange(id: 'b', start: now.addDays(-13), end: now.addDays(-9)),
+            ])),
+        positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
+        pillTakenDaysProvider.overrideWith((ref) => Stream.value(<int>{})),
+        dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
+        monthEntryDaysProvider.overrideWith((ref, month) => Stream.value(const <int>{})),
+        entryRepositoryProvider.overrideWithValue(_Entries()),
+      ],
+      child: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(theme: ldTheme(Brightness.light), home: const Scaffold(body: TodayScreen())),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('CYCLE DAY'), findsOneWidget);
+    expect(find.textContaining('phase'), findsNothing);
+    final scroll = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.textContaining('Next period in'), 200, scrollable: scroll);
+    expect(find.textContaining('Fertile'), findsNothing);
+    expect(find.textContaining('Ovulation'), findsNothing);
+    expect(find.textContaining('The pill usually stops ovulation'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('FOR TODAY'), 200, scrollable: scroll);
+    expect(find.text('FOR THIS PHASE'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('pill card: Mark taken logs the pill, Undo removes it', (tester) async {

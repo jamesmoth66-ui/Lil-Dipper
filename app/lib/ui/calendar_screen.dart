@@ -186,7 +186,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         const SizedBox(height: LdSpace.lg),
         Divider(color: scheme.outlineVariant),
         const SizedBox(height: LdSpace.sm),
-        const _Legend(),
+        _Legend(fertility: ref.watch(settingsProvider).value?.pillPack == null),
       ],
     );
   }
@@ -394,7 +394,10 @@ class _DayPanel extends ConsumerWidget {
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend();
+  const _Legend({required this.fertility});
+
+  /// False on the pill, where fertile and ovulation marks are not shown.
+  final bool fertility;
 
   @override
   Widget build(BuildContext context) {
@@ -413,8 +416,10 @@ class _Legend extends StatelessWidget {
       children: [
         item(DayKind.period, 'Period'),
         item(DayKind.predictedPeriod, 'Predicted'),
-        item(DayKind.fertile, 'Fertile'),
-        item(DayKind.ovulation, 'Ovulation'),
+        if (fertility) ...[
+          item(DayKind.fertile, 'Fertile'),
+          item(DayKind.ovulation, 'Ovulation'),
+        ],
         item(DayKind.none, 'Logged', log: true),
         item(DayKind.none, 'Today', today: true),
       ],

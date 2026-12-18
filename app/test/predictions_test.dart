@@ -107,4 +107,24 @@ void main() {
     expect(p.lutealLength, 12);
     expect(p.currentWindow.ovulation, base.addDays(84 - 12));
   });
+
+  test('without fertile windows keeps the period predictions only', () {
+    final today = LocalDate(2026, 3, 10);
+    final p = Predictions.compute(
+      PredictionInputs(periods: [
+        PeriodRange(start: LocalDate(2026, 1, 1), end: LocalDate(2026, 1, 5)),
+        PeriodRange(start: LocalDate(2026, 1, 29), end: LocalDate(2026, 2, 2)),
+        PeriodRange(start: LocalDate(2026, 2, 26), end: LocalDate(2026, 3, 2)),
+      ]),
+      today,
+    )!;
+    final pill = p.withoutFertileWindows();
+    expect(pill.windows, isEmpty);
+    expect(pill.periods, p.periods);
+    expect((pill.cycleLength, pill.spread, pill.lateDays), (p.cycleLength, p.spread, p.lateDays));
+    for (var d = 0; d < 120; d++) {
+      expect(pill.on(today.addDays(d)), isNot(anyOf(DayPrediction.fertile, DayPrediction.ovulation)));
+    }
+    expect(pill.on(p.next.start), DayPrediction.period);
+  });
 }

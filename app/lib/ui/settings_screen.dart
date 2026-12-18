@@ -164,6 +164,7 @@ class SettingsScreen extends ConsumerWidget {
             contentPadding: EdgeInsets.only(left: 32, right: 16),
             leading: Icon(Icons.info_outline),
             title: Text('If your pack has placebo pills you take every day, choose "A pill every day". '
+                'While you track a pill, fertile-window and ovulation estimates are hidden. '
                 'If you\'ve missed a pill, check your pill\'s leaflet or ask a pharmacist.'),
           ),
         ],

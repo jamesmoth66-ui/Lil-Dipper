@@ -82,6 +82,21 @@ class Prediction {
   PredictedPeriod get next => periods.first;
   FertileWindow get currentWindow => windows.first;
 
+  /// Hormonal contraception such as the pill usually stops ovulation, so
+  /// fertile-window and ovulation estimates would mislead. Bleeding
+  /// predictions stay.
+  Prediction withoutFertileWindows() => Prediction(
+        cycleLength: cycleLength,
+        periodLength: periodLength,
+        lutealLength: lutealLength,
+        spread: spread,
+        irregular: irregular,
+        basedOnCycles: basedOnCycles,
+        lateDays: lateDays,
+        periods: periods,
+        windows: const [],
+      );
+
   DayPrediction on(LocalDate d) {
     if (periods.any((p) => p.contains(d))) return DayPrediction.period;
     for (final w in windows) {
