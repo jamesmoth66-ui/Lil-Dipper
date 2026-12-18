@@ -68,13 +68,14 @@ async function dueNotifications() {
       // Due if its time is between EARLY_MIN ahead and LATE_MIN ago (wrapping
       // midnight), once per day.
       const ago = (nowMin - (h * 60 + m) + 1440) % 1440;
-      const key = `${p.id}@${today}`;
       // The day this occurrence belongs to: a 23:58 reminder seen at 00:05
-      // is yesterday's, a 00:02 one seen at 23:59 is tomorrow's.
+      // is yesterday's, a 00:00 one seen at 23:59 is tomorrow's. Skips and
+      // the once-only key both use it.
       const slotMin = h * 60 + m;
       let occ = now;
       if (ago <= LATE_MIN && slotMin > nowMin) occ = new Date(now.getTime() - 86400000);
       else if (ago >= 1440 - EARLY_MIN && slotMin < nowMin) occ = new Date(now.getTime() + 86400000);
+      const key = `${p.id}@${ymd(occ)}`;
       if (Array.isArray(p.skip) && p.skip.includes(ymd(occ))) continue;
       if ((ago <= LATE_MIN || ago >= 1440 - EARLY_MIN) && !shown[key]) {
         due.push(p);
@@ -86,7 +87,9 @@ async function dueNotifications() {
       shown[`${p.id}@${date}`] = 1;
     }
   }
-  for (const k of Object.keys(shown)) if (k.split('@')[1] < today) delete shown[k];
+  // Keep yesterday's keys: a reminder just before midnight is keyed to it.
+  const yesterday = ymd(new Date(now.getTime() - 86400000));
+  for (const k of Object.keys(shown)) if (k.split('@')[1] < yesterday) delete shown[k];
   await cache.put('shown', new Response(JSON.stringify(shown)));
   if (due.length === 0) due.push({ id: 0, title: 'Lil Dipper', body: 'How are you today? Tap to log.' });
   return due;
