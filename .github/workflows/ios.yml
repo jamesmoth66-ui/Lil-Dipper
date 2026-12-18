@@ -1,0 +1,37 @@
+name: iOS build check
+
+# Separate from CI on purpose: GitHub's hosted Mac runners are often
+# unavailable ("job was not acquired"), and a missing runner says nothing
+# about the code. This still runs on every push, but it can't fail CI.
+on:
+  push:
+    branches: [main, 'm*/**']
+  workflow_dispatch:
+  pull_request:
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+
+# A newer push replaces a run still waiting for a Mac.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # iOS compile check only: unsigned, not installable.
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign

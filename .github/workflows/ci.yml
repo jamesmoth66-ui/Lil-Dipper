@@ -67,18 +67,5 @@ jobs:
           name: lil-dipper-windows
           path: app/build/windows/x64/runner/Release/
 
-  # iOS compile check only: unsigned, not installable.
-  ios:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+  # The iOS compile check is in ios.yml: GitHub's Mac runners are often
+  # unavailable, and that shouldn't turn this workflow red.
