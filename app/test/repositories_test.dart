@@ -56,6 +56,22 @@ void main() {
     expect(await repo.watchDaysWithEntries(day, day).first, {day.epochDay});
   });
 
+  test('everything() reads all values and notes once, skipping removed ones', () async {
+    final repo = EntryRepository(db);
+    await repo.setValues(day, Category.symptom, {'cramps', 'acne'});
+    await repo.setValues(day, Category.symptom, {'cramps'});
+    await repo.setNote(day, 'Hello');
+    await repo.setNote(day.addDays(1), 'Gone');
+    await repo.setNote(day.addDays(1), '');
+    await PeriodRepository(db).addRange(day, day.addDays(2));
+    final all = await repo.everything();
+    expect(all.values.keys, [day.epochDay]);
+    expect(all.values[day.epochDay]![Category.symptom], {'cramps'});
+    expect(all.notes, {day.epochDay: 'Hello'});
+    final periods = await PeriodRepository(db).all();
+    expect((periods.single.start, periods.single.end), (day, day.addDays(2)));
+  });
+
   test('turning pill tracking off is a synced settings change', () async {
     final repo = SettingsRepository(db);
     await repo.setAll({'pill_pack_start': '2026-03-01', 'pill_active_days': '21', 'pill_free_days': '7'});

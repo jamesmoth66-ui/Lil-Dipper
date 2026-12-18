@@ -22,6 +22,9 @@ class PeriodRepository {
     return q.watch().map(rangesFromDays);
   }
 
+  /// Every period range, read once (for exports).
+  Future<List<PeriodRange>> all() => watchAll().first;
+
   static List<PeriodRange> rangesFromDays(List<PeriodDayRow> rows) {
     final out = <PeriodRange>[];
     PeriodDayRow? first;
@@ -111,6 +114,22 @@ class EntryRepository {
       }
       return DayLog(values, note);
     });
+  }
+
+  /// Everything logged, read once (for exports): values and notes by epoch day.
+  Future<({Map<int, Map<Category, Set<String>>> values, Map<int, String> notes})> everything() async {
+    final values = <int, Map<Category, Set<String>>>{};
+    final notes = <int, String>{};
+    for (final r in await _active().get()) {
+      final c = Category.byKey(r.category);
+      if (c == null) continue;
+      if (c == Category.note) {
+        if ((r.extras ?? '').isNotEmpty) notes[r.day] = r.extras!;
+      } else {
+        (values[r.day] ??= {}).putIfAbsent(c, () => {}).add(r.value);
+      }
+    }
+    return (values: values, notes: notes);
   }
 
   /// Logged values per epoch day in [from, to], notes excluded.

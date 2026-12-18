@@ -12,6 +12,7 @@ import '../core/pin_hash.dart';
 import '../data/backup.dart';
 import '../data/providers.dart';
 import '../data/repositories.dart';
+import '../domain/csv_export.dart';
 import '../domain/pill.dart';
 import '../services/file_share.dart';
 import '../services/web_push.dart';
@@ -291,6 +292,12 @@ class SettingsScreen extends ConsumerWidget {
           onTap: () => _export(context, ref),
         ),
         ListTile(
+          leading: const Icon(Icons.table_chart_outlined),
+          title: const Text('Export spreadsheet (CSV)'),
+          subtitle: const Text('Your log as a table for Numbers, Excel or Google Sheets'),
+          onTap: () => _exportCsv(context, ref),
+        ),
+        ListTile(
           leading: const Icon(Icons.download_outlined),
           title: const Text('Import backup'),
           subtitle: const Text('Merge a backup file into this app'),
@@ -360,6 +367,64 @@ class SettingsScreen extends ConsumerWidget {
         mimeType: 'application/octet-stream',
       );
       if (uri != null) messenger.showSnackBar(const SnackBar(content: Text('Encrypted backup saved')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  Future<void> _exportCsv(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final periods = await ref.read(periodRepositoryProvider).all();
+      final log = await ref.read(entryRepositoryProvider).everything();
+      final settings = ref.read(settingsProvider).value;
+      final out = buildLogCsv(
+        periods: periods,
+        values: log.values,
+        notes: log.notes,
+        fahrenheit: settings?.fahrenheit ?? false,
+        tags: settings?.tagLabels ?? const {},
+      );
+      if (out.days == 0) {
+        messenger.showSnackBar(const SnackBar(content: Text('Nothing logged yet')));
+        return;
+      }
+      // The byte order mark makes Excel read accented letters correctly.
+      final bytes = Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(out.csv)]);
+      final fileName = 'lil-dipper-log-${LocalDate.today()}.csv';
+      const mime = 'text/csv';
+      if (!context.mounted) return;
+      final save = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Export spreadsheet'),
+          content: Text('${out.days} ${out.days == 1 ? 'day' : 'days'} of your log, notes included. '
+              'This file is not encrypted: anyone who can open it can read it.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                if (!kIsWeb) return Navigator.pop(context, true);
+                // Web: the share sheet needs this tap (Save to Files on iPhone).
+                final nav = Navigator.of(context);
+                try {
+                  if (!await shareFile(bytes, fileName, mime)) {
+                    await FilePicker.saveFile(fileName: fileName, bytes: bytes, mimeType: mime);
+                  }
+                } catch (e) {
+                  messenger.showSnackBar(SnackBar(content: Text('Saving failed: $e')));
+                } finally {
+                  nav.pop(false);
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+      if (save != true) return;
+      final uri = await FilePicker.saveFile(fileName: fileName, bytes: bytes, mimeType: mime);
+      if (uri != null) messenger.showSnackBar(const SnackBar(content: Text('Spreadsheet saved')));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
     }
