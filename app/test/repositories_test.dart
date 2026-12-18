@@ -46,4 +46,25 @@ void main() {
     final s = await repo.watch().first;
     expect([s.cycleLength, s.onboarded, s.goal], [31, true, Goal.conceive]);
   });
+
+  test('a pill alone does not mark a day as logged', () async {
+    final repo = EntryRepository(db);
+    await repo.setValues(day, Category.pill, {'taken'});
+    expect(await repo.watchDaysWith(Category.pill, 'taken').first, [day]);
+    expect(await repo.watchDaysWithEntries(day, day).first, isEmpty);
+    await repo.setValues(day, Category.mood, {'happy'});
+    expect(await repo.watchDaysWithEntries(day, day).first, {day.epochDay});
+  });
+
+  test('turning pill tracking off is a synced settings change', () async {
+    final repo = SettingsRepository(db);
+    await repo.setAll({'pill_pack_start': '2026-03-01', 'pill_active_days': '21', 'pill_free_days': '7'});
+    expect((await repo.watch().first).pillPack, isNotNull);
+    Future<String> queued() async =>
+        (await (db.select(db.outbox)..where((t) => t.recordId.equals('pill_pack_start'))).getSingle()).hlc;
+    final before = await queued();
+    await repo.setAll({'pill_pack_start': '', 'pill_active_days': '', 'pill_free_days': ''});
+    expect((await repo.watch().first).pillPack, isNull);
+    expect(await queued(), isNot(before), reason: 'queued again for sync');
+  });
 }

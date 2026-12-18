@@ -128,10 +128,12 @@ class EntryRepository {
     });
   }
 
-  /// Epoch days in [from, to] that have at least one entry.
+  /// Epoch days in [from, to] that have at least one entry. A daily pill
+  /// doesn't count, or every day of a pack would look logged.
   Stream<Set<int>> watchDaysWithEntries(LocalDate from, LocalDate to) {
     final q = _active()
-      ..where((t) => t.day.isBetweenValues(from.epochDay, to.epochDay));
+      ..where((t) =>
+          t.day.isBetweenValues(from.epochDay, to.epochDay) & t.category.equals(Category.pill.name).not());
     return q.watch().map((rows) => {for (final r in rows) r.day});
   }
 

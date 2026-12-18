@@ -119,7 +119,8 @@ class SettingsScreen extends ConsumerWidget {
           onChanged: (on) async {
             if (!on) {
               // Logged pills stay in the log; only the pack setup goes.
-              await repo().remove(['pill_pack_start', 'pill_active_days', 'pill_free_days']);
+              // Blanked rather than removed, so the change syncs.
+              await repo().setAll({'pill_pack_start': '', 'pill_active_days': '', 'pill_free_days': ''});
               return;
             }
             final layout = await _pickPillLayout(context, null);
@@ -206,7 +207,11 @@ class SettingsScreen extends ConsumerWidget {
           title: const Text('Daily pill'),
           subtitle: Text(s.pillPack == null
               ? 'Every day at ${s.remindPillTime}'
-              : 'Pill days at ${s.remindPillTime}, unless already logged'),
+              : kIsWeb
+                  // iPhone shows every push, so a skipped day still shows the logging nudge.
+                  ? 'Pill days at ${s.remindPillTime}. On days already logged or pill-free, '
+                      'you get the logging nudge instead'
+                  : 'Pill days at ${s.remindPillTime}, unless already logged'),
           value: s.remindPill,
           onChanged: (on) => toggleReminder('remind_pill', on),
         ),

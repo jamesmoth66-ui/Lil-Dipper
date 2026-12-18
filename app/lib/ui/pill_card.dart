@@ -11,13 +11,7 @@ import 'theme.dart';
 /// Today's pill: where today is in the pack, a one-tap "taken", and the
 /// pack drawn like a blister strip, a row per week.
 class PillCard extends StatelessWidget {
-  const PillCard({
-    super.key,
-    required this.pack,
-    required this.today,
-    required this.taken,
-    required this.onToggle,
-  });
+  const PillCard({super.key, required this.pack, required this.today, required this.taken, required this.onToggle});
 
   final PillPack pack;
   final LocalDate today;
@@ -51,8 +45,11 @@ class PillCard extends StatelessWidget {
       subtitle = 'Next pack starts ${formatShort(pack.nextPackStart(today)!)}';
     }
 
+    // The strip runs nearly edge to edge so each pill stays a comfortable
+    // tap target on small phones; text keeps the usual inset.
+    const inset = EdgeInsets.symmetric(horizontal: LdSpace.sm);
     return Container(
-      padding: const EdgeInsets.all(LdSpace.lg),
+      padding: const EdgeInsets.symmetric(horizontal: LdSpace.sm, vertical: LdSpace.lg),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(LdRadius.card),
@@ -61,56 +58,71 @@ class PillCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(builder: (context, constraints) {
-            final heading = Row(
-              children: [
-                Icon(Icons.medication_outlined, color: scheme.primary),
-                const SizedBox(width: LdSpace.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: LdType.title(scheme.onSurface).copyWith(fontSize: 18)),
-                      Text(subtitle, style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 14)),
-                    ],
-                  ),
-                ),
-              ],
-            );
-            if (d == null || !d.active) return heading;
-            final button = PressScale(
-              child: takenToday
-                  ? OutlinedButton.icon(
-                      onPressed: () => onToggle(today, true),
-                      icon: const Icon(Icons.check),
-                      label: const Text('Taken'),
-                    )
-                  : FilledButton(
-                      onPressed: () => onToggle(today, false),
-                      child: const Text('Mark taken'),
+          Padding(
+            padding: inset,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final heading = Row(
+                  children: [
+                    Icon(Icons.medication_outlined, color: scheme.primary),
+                    const SizedBox(width: LdSpace.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: LdType.title(scheme.onSurface).copyWith(fontSize: 18)),
+                          Text(subtitle, style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 14)),
+                        ],
+                      ),
                     ),
-            );
-            // Side by side when there's room; the button drops below with
-            // large text or on narrow screens.
-            final roomy = constraints.maxWidth >= 300 && MediaQuery.textScalerOf(context).scale(10) <= 13;
-            return roomy
-                ? Row(children: [Expanded(child: heading), const SizedBox(width: LdSpace.sm), button])
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [heading, const SizedBox(height: LdSpace.sm), button],
-                  );
-          }),
+                  ],
+                );
+                if (d == null || !d.active) return heading;
+                final button = PressScale(
+                  child: takenToday
+                      ? OutlinedButton.icon(
+                          onPressed: () => onToggle(today, true),
+                          icon: const Icon(Icons.check),
+                          label: const Text('Taken'),
+                        )
+                      : FilledButton(onPressed: () => onToggle(today, false), child: const Text('Mark taken')),
+                );
+                // Side by side when there's room; the button drops below with
+                // large text or on narrow screens.
+                final roomy = constraints.maxWidth >= 300 && MediaQuery.textScalerOf(context).scale(10) <= 13;
+                return roomy
+                    ? Row(
+                        children: [
+                          Expanded(child: heading),
+                          const SizedBox(width: LdSpace.sm),
+                          button,
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          heading,
+                          const SizedBox(height: LdSpace.sm),
+                          button,
+                        ],
+                      );
+              },
+            ),
+          ),
           if (d != null) ...[
             const SizedBox(height: LdSpace.md),
             _PackStrip(pack: pack, day: d, today: today, taken: taken, onToggle: onToggle),
             const SizedBox(height: LdSpace.sm),
-            Text(
-              notLogged.isEmpty
-                  ? 'Tap a pill to log or unlog it.'
-                  : '${notLogged.length == 1 ? '1 earlier pill is' : '${notLogged.length} earlier pills are'} '
-                      'not logged. Tap a pill to log it. If you\'ve missed a pill, '
-                      'check your pill\'s leaflet or ask a pharmacist.',
-              style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 13),
+            Padding(
+              padding: inset,
+              child: Text(
+                notLogged.isEmpty
+                    ? 'Tap a pill to log or unlog it.'
+                    : '${notLogged.length == 1 ? '1 earlier pill is' : '${notLogged.length} earlier pills are'} '
+                          'not logged. Tap a pill to log it. If you\'ve missed a pill, '
+                          'check your pill\'s leaflet or ask a pharmacist.',
+                style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 13),
+              ),
             ),
           ],
         ],
@@ -139,7 +151,9 @@ class _PackStrip extends StatelessWidget {
     final rows = (pack.length / 7).ceil();
     final todayRow = (day.number - 1) ~/ 7;
     // Long packs: show the weeks leading up to today, and the next one.
-    final first = rows <= PillCard.maxRows ? 0 : math.max(0, math.min(todayRow - PillCard.maxRows + 2, rows - PillCard.maxRows));
+    final first = rows <= PillCard.maxRows
+        ? 0
+        : math.max(0, math.min(todayRow - PillCard.maxRows + 2, rows - PillCard.maxRows));
     final last = math.min(rows, first + PillCard.maxRows);
     return Column(
       children: [
@@ -223,10 +237,7 @@ class _Pill extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(
-            color: future ? scheme.outlineVariant : scheme.primary,
-            width: isToday ? 2.5 : 1.5,
-          ),
+          border: Border.all(color: future ? scheme.outlineVariant : scheme.primary, width: isToday ? 2.5 : 1.5),
         ),
         child: Text(
           number,
@@ -240,7 +251,8 @@ class _Pill extends StatelessWidget {
       );
     }
 
-    final label = '${active ? 'Pill $number' : 'Day $number'}, ${formatShort(date)}'
+    final label =
+        '${active ? 'Pill $number' : 'Day $number'}, ${formatShort(date)}'
         '${isToday ? ', today' : ''}, $state';
     final cell = SizedBox(height: 44, child: Center(child: mark));
     return Semantics(
