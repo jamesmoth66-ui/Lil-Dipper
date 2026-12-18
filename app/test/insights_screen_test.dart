@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lil_dipper/core/local_date.dart';
@@ -11,11 +13,13 @@ import 'package:material_ui/material_ui.dart';
 
 final today = LocalDate(2026, 12, 11);
 
-Widget _app(List<PeriodRange> periods, {Map<int, Map<Category, Set<String>>> logs = const {}}) => ProviderScope(
+Widget _app(List<PeriodRange> periods,
+        {Map<int, Map<Category, Set<String>>> logs = const {}, Stream<AppSettings>? settings}) =>
+    ProviderScope(
       overrides: [
         todayProvider.overrideWithValue(today),
         periodsProvider.overrideWith((ref) => Stream.value(periods)),
-        settingsProvider.overrideWith((ref) => Stream.value(const AppSettings({}))),
+        settingsProvider.overrideWith((ref) => settings ?? Stream.value(const AppSettings({}))),
         positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
         recentLogsProvider.overrideWith((ref) => Stream.value(logs)),
       ],
@@ -58,5 +62,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('TEMPERATURE'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('5 readings this cycle, 36.40 °C to 36.60 °C.'), findsOneWidget);
+  });
+
+  testWidgets('the temperature chart waits for settings, then uses the chosen unit', (tester) async {
+    final logs = {
+      for (var d = 0; d < 5; d++)
+        today.addDays(-d).epochDay: {Category.temperature: {(36.4 + d * 0.05).toStringAsFixed(2)}},
+    };
+    final settings = StreamController<AppSettings>();
+    addTearDown(settings.close);
+    await tester.pumpWidget(_app([_p(40), _p(10)], logs: logs, settings: settings.stream));
+    await tester.pumpAndSettle();
+    expect(find.text('TEMPERATURE', skipOffstage: false), findsNothing);
+    expect(find.textContaining('°C', skipOffstage: false), findsNothing);
+
+    settings.add(const AppSettings({'temp_unit': 'f'}));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('TEMPERATURE'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('°F'), findsWidgets);
+    expect(find.textContaining('°C'), findsNothing);
   });
 }

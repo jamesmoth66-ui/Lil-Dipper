@@ -66,4 +66,62 @@ void main() {
     expect(ReminderTime.tryParse('nope'), isNull);
     expect(const ReminderTime(7, 5).toString(), '07:05');
   });
+
+  group("clock changes (this machine's time zone)", () {
+    // The first day in 2026–2027 when the clocks jump forward, and the hour
+    // that never happens that night. Null in a zone without clock changes.
+    (LocalDate, int)? gap() {
+      for (var d = LocalDate(2026, 1, 1); d.isBefore(LocalDate(2028, 1, 1)); d = d.addDays(1)) {
+        for (var h = 0; h < 23; h++) {
+          if (DateTime(d.year, d.month, d.day, h, 30).hour != h) return (d, h);
+        }
+      }
+      return null;
+    }
+
+    test('a time that exists is kept', () {
+      expect(localAt(LocalDate(2026, 6, 10), 21, 5), DateTime(2026, 6, 10, 21, 5));
+    });
+
+    test('a skipped time becomes the moment the clocks jump', () {
+      final g = gap();
+      if (g == null) return markTestSkipped('no clock change in this time zone');
+      final (day, h) = g;
+      final at = localAt(day, h, 30);
+      expect(LocalDate.fromDateTime(at), day);
+      expect(at.minute, 0, reason: 'the first minute after the jump');
+      expect(at.subtract(const Duration(minutes: 1)).hour, lessThan(h));
+    });
+
+    test('daily reminders keep their time of day across the change', () {
+      final g = gap();
+      if (g == null) return markTestSkipped('no clock change in this time zone');
+      final (day, h) = g;
+      // Evening before: tomorrow's 21:00 is 21:00, not 24 h on (22:00).
+      final eve = DateTime(day.year, day.month, day.day - 1, 21, 30);
+      final plans = planReminders(
+          const AppSettings({'remind_log': 'true', 'remind_log_time': '21:00'}), null, eve);
+      expect(plans.single.at, DateTime(day.year, day.month, day.day, 21, 0));
+      // A time the change night skips: the repeating one starts the day after.
+      final t = '${h.toString().padLeft(2, '0')}:30';
+      final skipped = planReminders(AppSettings({'remind_log': 'true', 'remind_log_time': t}), null, eve);
+      expect(skipped.single.at, DateTime(day.year, day.month, day.day + 1, h, 30));
+    });
+
+    test('one-off pill reminders on the change night fire when the clocks jump', () {
+      final g = gap();
+      if (g == null) return markTestSkipped('no clock change in this time zone');
+      final (day, h) = g;
+      final now = DateTime(day.year, day.month, day.day - 2, 12, 0);
+      final t = '${h.toString().padLeft(2, '0')}:30';
+      final plans = planReminders(AppSettings({'remind_pill': 'true', 'remind_pill_time': t}), null, now,
+          pillTaken: {LocalDate.fromDateTime(now).epochDay});
+      final out = expandSkips(plans, now);
+      final onGapDay = out.where((p) => LocalDate.fromDateTime(p.at) == day).single;
+      expect(onGapDay.at, localAt(day, h, 30));
+      expect(onGapDay.at.minute, 0);
+      final after = out.where((p) => LocalDate.fromDateTime(p.at) == day.addDays(1)).single;
+      expect((after.at.hour, after.at.minute), (h, 30), reason: 'back to the set time');
+    });
+  });
 }

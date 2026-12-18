@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -178,8 +178,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           }
           final now = temps(history.last);
           final before = history.length > 1 ? temps(history[history.length - 2]) : const <(int, double)>[];
-          if (now.isEmpty && before.isEmpty) return const <Widget>[];
-          final f = ref.watch(settingsProvider).value?.fahrenheit ?? false;
+          // Waits for settings, so the axis doesn't flip from °C to °F.
+          final f = ref.watch(settingsProvider).value?.fahrenheit;
+          if ((now.isEmpty && before.isEmpty) || f == null) return const <Widget>[];
           return [
             section('TEMPERATURE'),
             _TemperatureChart(current: now, previous: before, fahrenheit: f),
@@ -942,5 +943,14 @@ class _TempPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TempPainter o) =>
-      o.current != current || o.previous != previous || o.fahrenheit != fahrenheit || o.line != line || o.ink != ink;
+      // The lists are rebuilt each time; compare what is in them.
+      !listEquals(o.current, current) ||
+      !listEquals(o.previous, previous) ||
+      o.lo != lo ||
+      o.hi != hi ||
+      o.fahrenheit != fahrenheit ||
+      o.line != line ||
+      o.faint != faint ||
+      o.grid != grid ||
+      o.ink != ink;
 }

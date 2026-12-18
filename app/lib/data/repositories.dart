@@ -98,12 +98,42 @@ class EntryRepository {
   SimpleSelectStatement<$EntriesTable, EntryRow> _active() =>
       _db.select(_db.entries)..where((t) => t.deletedAt.isNull());
 
+  /// Two devices can each log a different value for a single-choice
+  /// category (a temperature, a flow level) on the same day, and sync keeps
+  /// both rows. Reads keep only the one written last; the next edit of that
+  /// day removes the other.
+  static List<EntryRow> _latestSingles(List<EntryRow> rows) {
+    final newest = <(int, String), EntryRow>{};
+    final out = <EntryRow>[];
+    for (final r in rows) {
+      final c = Category.byKey(r.category);
+      if (c == null || !c.single || c == Category.note) {
+        out.add(r);
+        continue;
+      }
+      final key = (r.day, r.category);
+      final kept = newest[key];
+      if (kept == null || _newer(r, kept)) newest[key] = r;
+    }
+    return [...out, ...newest.values];
+  }
+
+  /// By HLC (fixed-width text, so it sorts as text), then edit time, then
+  /// value so every device picks the same row.
+  static bool _newer(EntryRow a, EntryRow b) {
+    final h = (a.hlc ?? '').compareTo(b.hlc ?? '');
+    if (h != 0) return h > 0;
+    final t = a.updatedAt.compareTo(b.updatedAt);
+    if (t != 0) return t > 0;
+    return a.value.compareTo(b.value) > 0;
+  }
+
   Stream<DayLog> watchDay(LocalDate day) {
     final q = _active()..where((t) => t.day.equals(day.epochDay));
     return q.watch().map((rows) {
       final values = <Category, Set<String>>{};
       String? note;
-      for (final r in rows) {
+      for (final r in _latestSingles(rows)) {
         final c = Category.byKey(r.category);
         if (c == null) continue;
         if (c == Category.note) {
@@ -120,7 +150,7 @@ class EntryRepository {
   Future<({Map<int, Map<Category, Set<String>>> values, Map<int, String> notes})> everything() async {
     final values = <int, Map<Category, Set<String>>>{};
     final notes = <int, String>{};
-    for (final r in await _active().get()) {
+    for (final r in _latestSingles(await _active().get())) {
       final c = Category.byKey(r.category);
       if (c == null) continue;
       if (c == Category.note) {
@@ -138,7 +168,7 @@ class EntryRepository {
       ..where((t) => t.day.isBetweenValues(from.epochDay, to.epochDay) & t.category.equals(Category.note.name).not());
     return q.watch().map((rows) {
       final out = <int, Map<Category, Set<String>>>{};
-      for (final r in rows) {
+      for (final r in _latestSingles(rows)) {
         final c = Category.byKey(r.category);
         if (c == null) continue;
         (out[r.day] ??= {}).putIfAbsent(c, () => {}).add(r.value);
@@ -248,15 +278,24 @@ class AppSettings {
   bool _flag(String key) => _map[key] == 'true';
 
   /// The user's own tags, oldest first. Stored as JSON; anything malformed
-  /// is skipped rather than breaking the app.
+  /// is skipped rather than breaking the app. The limits the tag editor
+  /// enforces are applied here too, as the value can arrive by sync.
   List<CustomTag> get customTags {
     try {
       final raw = jsonDecode(_map['custom_tags'] ?? '[]');
       if (raw is! List) return const [];
-      return [
-        for (final t in raw)
-          if (t is Map && t['id'] is String && t['label'] is String) CustomTag(t['id'] as String, t['label'] as String),
-      ];
+      final out = <CustomTag>[];
+      final ids = <String>{};
+      for (final t in raw) {
+        if (out.length >= CustomTag.maxCount) break;
+        if (t is! Map || t['id'] is! String || t['label'] is! String) continue;
+        final id = t['id'] as String;
+        final runes = (t['label'] as String).trim().runes;
+        final label = String.fromCharCodes(runes.take(CustomTag.maxLength)).trim();
+        if (id.isEmpty || id.length > 64 || label.isEmpty || !ids.add(id)) continue;
+        out.add(CustomTag(id, label));
+      }
+      return out;
     } catch (_) {
       return const [];
     }

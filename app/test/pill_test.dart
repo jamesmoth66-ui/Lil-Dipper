@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lil_dipper/core/local_date.dart';
 import 'package:lil_dipper/data/repositories.dart';
+import 'package:lil_dipper/domain/period_ranges.dart';
 import 'package:lil_dipper/domain/pill.dart';
+import 'package:lil_dipper/domain/predictions.dart';
 import 'package:lil_dipper/domain/push_slots.dart';
 import 'package:lil_dipper/domain/reminder_plan.dart';
 import 'package:lil_dipper/ui/design/tokens.dart';
@@ -118,8 +120,25 @@ void main() {
       expect(pills.last.id, lessThan(ReminderIds.pillBase + pillHorizonDays));
       expect(pills.last.body, contains('Open Lil Dipper'));
       expect(pills.first.body, 'Time for your pill');
-      // At most 64 pending notifications on iOS: pills + log + 3 period.
-      expect(pills.length + 4, lessThanOrEqualTo(64));
+    });
+
+    test('everything switched on still fits the 64 notifications iOS keeps', () {
+      // Worst case: no pack, so no pill-free days, plus the daily log
+      // reminder and three period reminders.
+      final all = AppSettings({
+        'remind_pill': 'true',
+        'remind_log': 'true',
+        'remind_period': 'true',
+        'remind_period_days': '1',
+      });
+      final prediction = Predictions.compute(
+        PredictionInputs(periods: [PeriodRange(start: today.addDays(-10), end: today.addDays(-6))]),
+        today,
+      );
+      final out = expandSkips(planReminders(all, prediction, now, pillTaken: {today.epochDay}), now);
+      expect(out.where((p) => p.id >= ReminderIds.periodBase && p.id < ReminderIds.pillBase), hasLength(3));
+      expect(out.where((p) => p.id == ReminderIds.log), hasLength(1));
+      expect(out.length, lessThanOrEqualTo(maxPendingNotifications));
     });
 
     test('a daily reminder with nothing to skip stays a repeating one', () {

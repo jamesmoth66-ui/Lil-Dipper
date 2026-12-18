@@ -258,12 +258,16 @@ class _DayBodyState extends ConsumerState<_DayBody> {
                 child: c == Category.tag
                     ? _TagChips(day: widget.day, tags: tags, selected: log.of(c))
                     : c == Category.temperature
-                    ? _TemperatureField(
-                        key: ValueKey(widget.day.epochDay),
-                        day: widget.day,
-                        celsius: double.tryParse(log.of(c).firstOrNull ?? ''),
-                        fahrenheit: ref.watch(settingsProvider).value?.fahrenheit ?? false,
-                      )
+                    // Waits for settings so the unit doesn't flip °C to °F.
+                    ? switch (ref.watch(settingsProvider).value) {
+                        final settings? => _TemperatureField(
+                            key: ValueKey(widget.day.epochDay),
+                            day: widget.day,
+                            celsius: double.tryParse(log.of(c).firstOrNull ?? ''),
+                            fahrenheit: settings.fahrenheit,
+                          ),
+                        null => const SizedBox(height: 56),
+                      }
                     : _Chips(
                   day: widget.day,
                   category: c,

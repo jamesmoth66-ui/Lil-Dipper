@@ -14,11 +14,13 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     // The calendar opens on the real current month.
     final today = LocalDate.today();
-    final march = LocalDate(today.year, 3, 1);
+    // Any month but the current one, so the jump and Today are always tested.
+    final (month, name, short) = today.month == 3 ? (4, 'April', 'Apr') : (3, 'March', 'Mar');
+    final first = LocalDate(today.year, month, 1);
     await tester.pumpWidget(ProviderScope(
       overrides: [
         todayProvider.overrideWithValue(today),
-        periodsProvider.overrideWith((ref) => Stream.value([PeriodRange(start: march.addDays(4), end: march.addDays(8))])),
+        periodsProvider.overrideWith((ref) => Stream.value([PeriodRange(start: first.addDays(4), end: first.addDays(8))])),
         settingsProvider.overrideWith((ref) => Stream.value(const AppSettings({}))),
         positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
         dayLogProvider.overrideWith((ref, day) => Stream.value(const DayLog({}, null))),
@@ -38,16 +40,14 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_drop_down));
     await tester.pumpAndSettle();
     expect(find.text('${today.year}'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^March ${today.year}, period recorded')), findsOneWidget);
-    await tester.tap(find.text('Mar'));
+    expect(find.bySemanticsLabel(RegExp('^$name ${today.year}, period recorded')), findsOneWidget);
+    await tester.tap(find.text(short));
     await tester.pumpAndSettle();
 
-    if (today.month != 3) {
-      expect(find.text('March ${today.year}'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Today'));
-      await tester.pumpAndSettle();
-      expect(find.widgetWithText(TextButton, 'Today'), findsNothing);
-    }
+    expect(find.text('$name ${today.year}'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Today'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextButton, 'Today'), findsNothing);
   });
 
   testWidgets('legend drops Fertile and Ovulation while tracking a pill', (tester) async {

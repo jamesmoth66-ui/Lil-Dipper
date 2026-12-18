@@ -307,7 +307,8 @@ class _DayPanel extends ConsumerWidget {
     final entries = [
       if (log != null)
         for (final c in Category.values)
-          if (c != Category.note)
+          // Temperature waits for settings, or °C shows before °F.
+          if (c != Category.note && (c != Category.temperature || settings != null))
             for (final v in log.of(c))
               if (optionLabel(c, v, fahrenheit: settings?.fahrenheit ?? false, tags: settings?.tagLabels ?? const {})
                   case final l when l.isNotEmpty)

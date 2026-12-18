@@ -199,6 +199,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         for (final c in Category.values)
           // The pill card already says whether today's pill is logged.
           if (c != Category.note && c != Category.feeling && !(c == Category.pill && settings?.pillPack != null))
+            // Not until settings load, or °C shows for a moment before °F.
+            if (c != Category.temperature || settings != null)
             for (final v in log.of(c))
               if (optionLabel(c, v, fahrenheit: settings?.fahrenheit ?? false, tags: settings?.tagLabels ?? const {})
                   case final l when l.isNotEmpty)

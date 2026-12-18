@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lil_dipper/core/local_date.dart';
@@ -82,5 +83,37 @@ void main() {
     await repo.setAll({'pill_pack_start': '', 'pill_active_days': '', 'pill_free_days': ''});
     expect((await repo.watch().first).pillPack, isNull);
     expect(await queued(), isNot(before), reason: 'queued again for sync');
+  });
+
+  test('two devices log different single values: reads keep the newest, the next edit tidies', () async {
+    final repo = EntryRepository(db);
+    final t = DateTime(2026, 3, 10, 8);
+    Future<void> synced(String id, Category c, String value, String hlc) => db.into(db.entries).insert(
+          EntriesCompanion.insert(
+            id: id,
+            day: day.epochDay,
+            category: c.name,
+            value: value,
+            createdAt: t,
+            updatedAt: t,
+            hlc: Value(hlc),
+          ),
+        );
+    await synced('a', Category.temperature, '36.50', '000001765000000-00000-phone');
+    await synced('b', Category.temperature, '36.70', '000001765000500-00000-tablet');
+    await synced('c', Category.symptom, 'cramps', '000001765000000-00000-phone');
+    await synced('d', Category.symptom, 'acne', '000001765000500-00000-tablet');
+
+    expect((await repo.watchDay(day).first).of(Category.temperature), {'36.70'});
+    // Multi-choice categories keep both.
+    expect((await repo.watchDay(day).first).of(Category.symptom), {'cramps', 'acne'});
+    expect((await repo.watchRange(day, day).first)[day.epochDay]![Category.temperature], {'36.70'});
+    expect((await repo.everything()).values[day.epochDay]![Category.temperature], {'36.70'});
+
+    await repo.setValues(day, Category.temperature, {'36.70'});
+    final active = await (db.select(db.entries)
+          ..where((e) => e.category.equals(Category.temperature.name) & e.deletedAt.isNull()))
+        .get();
+    expect(active.map((e) => e.value), ['36.70']);
   });
 }

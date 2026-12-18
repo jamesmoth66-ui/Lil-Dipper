@@ -6,6 +6,7 @@ import 'data/app_db.dart' show DatabaseLockedException, EncryptionUnavailableExc
 import 'data/local_reset.dart';
 import 'data/providers.dart';
 import 'sync/sync_providers.dart';
+import 'ui/design/app_frame.dart';
 import 'ui/design/motion.dart';
 import 'ui/design/tokens.dart';
 import 'ui/calendar_screen.dart';
@@ -19,6 +20,9 @@ void main() {
   runApp(const ProviderScope(child: LilDipperApp()));
 }
 
+/// Lets the wide-screen frame dim its margins with dialogs and sheets.
+final _modals = ModalWatch();
+
 class LilDipperApp extends StatelessWidget {
   const LilDipperApp({super.key});
 
@@ -31,15 +35,8 @@ class LilDipperApp extends StatelessWidget {
       darkTheme: ldTheme(Brightness.dark),
       // On wide screens (desktop web, tablets) keep the phone-shaped column
       // centred instead of stretching the willow and lists edge to edge.
-      builder: (context, child) => ColoredBox(
-        color: Theme.of(context).colorScheme.surface,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: child,
-          ),
-        ),
-      ),
+      navigatorObservers: [_modals],
+      builder: (context, child) => AppFrame(watch: _modals, child: child!),
       home: const _Root(),
     );
   }

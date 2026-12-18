@@ -62,6 +62,26 @@ abstract final class ReminderIds {
 /// pill reminders a device schedules when a daily reminder has to skip days.
 const pillHorizonDays = 56;
 
+/// iOS keeps at most this many scheduled notifications per app and drops
+/// the rest, so everything planned at once has to fit.
+const maxPendingNotifications = 64;
+
+/// [hour]:[minute] on [day], local time. On the night the clocks go forward
+/// that time may not exist (02:30 when 02:00 jumps to 03:00): then it is the
+/// moment the clocks jump (03:00), not the time pushed on by the jump (03:30).
+DateTime localAt(LocalDate day, int hour, int minute) {
+  final at = DateTime(day.year, day.month, day.day, hour, minute);
+  if (at.hour == hour && at.minute == minute) return at;
+  final wanted = hour * 60 + minute;
+  var x = at;
+  for (var i = 0; i < 24 * 60; i++) {
+    final prev = x.subtract(const Duration(minutes: 1));
+    if (prev.day != day.day || prev.hour * 60 + prev.minute < wanted) break;
+    x = prev;
+  }
+  return x;
+}
+
 /// Pure: what to schedule given settings, predictions and the current time.
 /// Text is deliberately discreet, as notifications show on the lock screen.
 List<PlannedReminder> planReminders(
@@ -72,10 +92,15 @@ List<PlannedReminder> planReminders(
   Set<int> pillTaken = const {},
 }) {
   final today = LocalDate.fromDateTime(now);
+  // The first time the clock shows [t] after now. By calendar day, not
+  // +24 h, which lands an hour off on the day the clocks change. A day where
+  // that time doesn't exist is passed over: a repeating reminder takes its
+  // time of day from this, and must keep the one that was set.
   DateTime nextDaily(ReminderTime t) {
-    var at = DateTime(now.year, now.month, now.day, t.hour, t.minute);
-    if (!at.isAfter(now)) at = at.add(const Duration(days: 1));
-    return at;
+    for (var d = today;; d = d.addDays(1)) {
+      final at = DateTime(d.year, d.month, d.day, t.hour, t.minute);
+      if (at.hour == t.hour && at.minute == t.minute && at.isAfter(now)) return at;
+    }
   }
 
   final plans = <PlannedReminder>[
@@ -108,7 +133,7 @@ List<PlannedReminder> planReminders(
     var k = 0;
     for (final p in prediction.periods.take(periodCount)) {
       final day = p.start.addDays(-before);
-      final at = DateTime(day.year, day.month, day.day, t.hour, t.minute);
+      final at = localAt(day, t.hour, t.minute);
       if (at.isAfter(now) && !day.isBefore(today)) {
         plans.add(PlannedReminder(
           id: ReminderIds.periodBase + k,
@@ -143,7 +168,7 @@ List<PlannedReminder> expandSkips(List<PlannedReminder> plans, DateTime now,
     for (var k = 0; k < horizon; k++) {
       final day = first.addDays(k);
       if (skip.contains(day)) continue;
-      final at = DateTime(day.year, day.month, day.day, p.at.hour, p.at.minute);
+      final at = localAt(day, p.at.hour, p.at.minute);
       if (at.isAfter(now)) days.add((k, at));
     }
     for (final (i, (k, at)) in days.indexed) {

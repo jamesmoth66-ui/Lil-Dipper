@@ -13,4 +13,14 @@ void main() {
     expect(optionLabel(Category.tag, 't1', tags: s.tagLabels), 'Coffee');
     expect(optionLabel(Category.tag, 'deleted', tags: s.tagLabels), '');
   });
+
+  test('custom tags from sync are held to the editor limits', () {
+    final many = [for (var i = 0; i < 60; i++) '{"id":"t$i","label":"Tag $i"}'].join(',');
+    expect(AppSettings({'custom_tags': '[$many]'}).customTags, hasLength(CustomTag.maxCount));
+    final odd = AppSettings({
+      'custom_tags': '[{"id":"a","label":"  ${'x' * 100}  "},{"id":"a","label":"Again"},'
+          '{"id":"b","label":"   "},{"id":"","label":"No id"},{"id":"c","label":" Tea "}]',
+    });
+    expect(odd.customTags.map((t) => (t.id, t.label)), [('a', 'x' * CustomTag.maxLength), ('c', 'Tea')]);
+  });
 }
