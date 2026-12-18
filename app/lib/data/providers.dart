@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show LazyDatabase;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/local_date.dart';
@@ -11,7 +12,7 @@ import '../domain/reminder_plan.dart';
 import '../services/reminder_service.dart';
 import 'backup.dart';
 import 'database.dart';
-import 'encrypted_db.dart';
+import 'app_db.dart';
 import 'repositories.dart';
 import 'secret_store.dart';
 
@@ -96,5 +97,9 @@ final reminderPlanProvider = Provider<List<PlannedReminder>>((ref) {
   final settings = ref.watch(settingsProvider).value;
   if (settings == null) return const [];
   ref.watch(todayProvider);
-  return planReminders(settings, ref.watch(predictionProvider), DateTime.now());
+  final now = DateTime.now();
+  // Web: the service worker shows today's period reminder with the first push
+  // of the day, so keep it in the plan even after its own time has passed.
+  return planReminders(settings, ref.watch(predictionProvider),
+      kIsWeb ? DateTime(now.year, now.month, now.day) : now);
 });

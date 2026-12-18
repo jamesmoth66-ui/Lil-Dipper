@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
@@ -119,7 +120,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         });
       }
     });
-    if (widget.settings.lockBiometric) {
+    if (widget.settings.lockBiometric && !kIsWeb) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _biometric());
     }
   }
@@ -250,7 +251,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                         child: const Icon(Icons.arrow_forward)),
                   ],
                 ),
-                if (widget.settings.lockBiometric)
+                if (widget.settings.lockBiometric && !kIsWeb)
                   TextButton.icon(
                     onPressed: _biometric,
                     icon: const Icon(Icons.fingerprint),

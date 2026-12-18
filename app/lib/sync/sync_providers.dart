@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
 import '../data/secret_store.dart';
+import '../services/web_push.dart';
 import 'account.dart';
 import 'supabase_transport.dart';
 import 'transport.dart';
@@ -45,7 +46,11 @@ class SupabaseBackend implements SyncBackend {
   }
 
   @override
-  Future<void> signOut() => auth.signOut();
+  Future<void> signOut() async {
+    // Web: stop this browser's reminder pushes first (no-op elsewhere).
+    await WebPush(auth, '').unregister();
+    await auth.signOut();
+  }
 }
 
 /// Null when this build has no sync server configured.
@@ -53,6 +58,18 @@ final syncBackendProvider = Provider<SyncBackend?>((ref) {
   final config = SupabaseConfig.fromEnvironment;
   if (config == null) return null;
   return SupabaseBackend(config, ref.watch(secretStoreProvider));
+});
+
+/// Public VAPID key for Web Push, supplied at build time like the server
+/// address (`--dart-define=WEB_PUSH_PUBLIC_KEY=...`). Web only.
+const _webPushPublicKey = String.fromEnvironment('WEB_PUSH_PUBLIC_KEY');
+
+/// Null unless this is a web build with sync and push configured.
+final webPushProvider = Provider<WebPush?>((ref) {
+  if (!kIsWeb || _webPushPublicKey.isEmpty) return null;
+  final backend = ref.watch(syncBackendProvider);
+  if (backend is! SupabaseBackend) return null;
+  return WebPush(backend.auth, _webPushPublicKey);
 });
 
 final accountServiceProvider =

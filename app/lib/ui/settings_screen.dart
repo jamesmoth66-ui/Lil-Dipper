@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -11,6 +12,8 @@ import '../core/pin_hash.dart';
 import '../data/backup.dart';
 import '../data/providers.dart';
 import '../data/repositories.dart';
+import '../services/web_push.dart';
+import '../sync/sync_providers.dart';
 import 'lock.dart';
 import 'sync_screen.dart';
 import 'theme.dart';
@@ -40,9 +43,17 @@ class SettingsScreen extends ConsumerWidget {
       if (on) {
         final granted = await ref.read(reminderServiceProvider).requestPermission();
         if (!granted && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Notifications are off for Lil Dipper. Turn them on in Android settings.'),
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(kIsWeb ? webReminderHelp() : 'Notifications are off for Lil Dipper. Turn them on in Android settings.'),
           ));
+        } else if (kIsWeb) {
+          final backend = ref.read(syncBackendProvider);
+          final signedIn = backend != null && await backend.signedIn;
+          if ((!signedIn || ref.read(webPushProvider) == null) && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('Reminders on the web need sync. Sign in under Sync across devices.'),
+            ));
+          }
         }
       }
       await repo().setAll({key: '$on'});
@@ -174,7 +185,7 @@ class SettingsScreen extends ConsumerWidget {
           },
         ),
         if (s.lockEnabled) ...[
-          _BiometricTile(settings: s),
+          if (!kIsWeb) _BiometricTile(settings: s),
           ListTile(
             title: const Text('Change PIN'),
             onTap: () async {
@@ -466,3 +477,8 @@ Future<int?> _pickNumber(BuildContext context, String title, int value, int min,
     ),
   );
 }
+
+/// Why reminders can't be switched on in this browser.
+String webReminderHelp() => WebPush.available
+    ? 'Notifications are blocked. Allow them in iPhone Settings, Notifications, Lil Dipper.'
+    : 'To get reminders on iPhone, add Lil Dipper to your Home Screen (Share, then Add to Home Screen) and open it from there.';

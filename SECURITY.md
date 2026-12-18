@@ -79,6 +79,28 @@ All of this is **special-category health data**.
 9. **Android backup:** set `android:allowBackup="false"`, or exclude the database and keystore-bound files with `dataExtractionRules`, so encrypted blobs aren't put in cloud backups that are useless or confusing without the key.
 10. **Fonts and assets bundled.** No runtime fetching (for example `google_fonts` fetching), which would leak IP addresses and usage.
 
+## 5a. Web (iPhone home-screen) build
+
+What is weaker than native, stated plainly:
+- **Key storage.**
+  - The database is encrypted with SQLite3MultipleCiphers (wasm) before it reaches IndexedDB. Verified: no SQLite header or schema text appears in the stored blocks.
+  - The key is held by `flutter_secure_storage_web` in the same browser origin. Anyone who can run script in that origin, or read the phone's unlocked browser storage, can get both.
+  - A stronger option, deriving the key from the PIN or a passphrase, is not implemented.
+- **No biometrics.** The PIN lock still works.
+- **Code delivery.** Whoever controls the hosting (Cloudflare Pages) or the domain could serve altered code. Mitigations:
+  - a strict CSP: `connect-src` is only `'self'` and the Supabase project;
+  - no third-party scripts, fonts or CDNs: CanvasKit is self-hosted;
+  - HSTS.
+- **Storage eviction.** Safari may clear site data. Sync plus the recovery code is the backup.
+- **Reminders.**
+  - The server stores a push endpoint, times of day and a time zone, never dates or texts.
+  - Pushes are empty. The notification text and dates are kept on the device in plaintext Cache Storage (`ld-push`) so the service worker can read them.
+  - The `send-reminders` function is public (JWT verification off).
+    - Each time of day is claimed atomically, so extra calls cause no duplicates.
+    - Pushes only go to the browsers' own push services (an allowlist in the database and the function), with redirects off.
+    - Residual: anyone can trigger the cheap claim query. A shared-secret header from pg_cron would close that, at the cost of one more secret to manage.
+  - The server also learns which reminder types are switched on (pill, logging, period), but not cycle data.
+
 ## 5. Crash reporting decision
 
 **Recommendation: no crash-reporting SDK in private releases.**

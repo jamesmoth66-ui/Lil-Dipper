@@ -1,9 +1,10 @@
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+
+import '../core/heavy.dart';
 
 /// End-to-end encryption for sync. The server only ever stores output of
 /// this file. Primitives: XChaCha20-Poly1305, X25519, HKDF-SHA256,
@@ -188,7 +189,7 @@ Future<Uint8List> unwrapWithCode(Map wrapped, String code) async {
   return _open(key, blob.sublist(16, 40), blob.sublist(40), utf8.encode('lildipper/recovery/v1'));
 }
 
-Future<Uint8List> _codeKey(String code, List<int> salt, int m, int t) => Isolate.run(() async {
+Future<Uint8List> _codeKey(String code, List<int> salt, int m, int t) => runHeavy(() async {
       final k = await Argon2id(parallelism: 1, memory: m, iterations: t, hashLength: 32)
           .deriveKey(secretKey: SecretKey(utf8.encode(code)), nonce: salt);
       return Uint8List.fromList(await k.extractBytes());

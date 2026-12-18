@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased: Web version for iPhone (home-screen app)
+
+- **Flutter web build.** Installed to the iPhone home screen from Safari, so no Apple Developer account is needed.
+  - Data is stored encrypted: SQLite3MultipleCiphers compiled to WebAssembly (`sqlite3mc.wasm`, checked against the sqlite3 package's pinned SHA-256), kept in IndexedDB.
+  - The key is held in browser storage. That is weaker than the Android Keystore or iOS Keychain (see SECURITY.md).
+  - Sync works unchanged against the same Supabase project.
+  - Face ID / fingerprint unlock is hidden on the web; the PIN lock still works.
+  - Backups use the browser's gzip. The recovery-code and backup key derivation runs on the main thread, so expect a few seconds' pause on a phone.
+- **Reminders on the web via Web Push.**
+  - The app keeps the reminder plan on the device for its service worker (`web/sw.js`).
+  - The server stores only the endpoint, the times of day and the time zone (`push_subscriptions`).
+  - A Supabase Edge Function (`send-reminders`), run every 5 minutes by pg_cron, sends empty pushes. The phone decides what each notification says.
+- **Opens offline.** The service worker fetches the app's own files from the network first, so updates show at once, and keeps the last copy for use without a connection.
+- `tool/build_web.sh` builds without Google's CDN and writes a strict Content-Security-Policy for Cloudflare Pages.
+- The native database opener is split out (`db_common.dart`, `app_db.dart`), with no behaviour change. The release APK still signs with the same key.
+
 ## 0.4.0+4: M7 Design system and home (same branch)
 
 - The botanical token theme now applies app-wide: cream and deep green surfaces, serif display type, rounded cards and sheets. Period and fertile marks use terracotta and sage-teal.

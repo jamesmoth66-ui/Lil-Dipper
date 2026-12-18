@@ -1,7 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'data/encrypted_db.dart' show DatabaseLockedException;
+import 'data/app_db.dart' show DatabaseLockedException;
 import 'data/providers.dart';
 import 'sync/sync_providers.dart';
 import 'ui/design/tokens.dart';
@@ -85,10 +86,19 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ref.listenManual(reminderPlanProvider,
         (_, plans) => ref.read(reminderServiceProvider).apply(plans),
         fireImmediately: true);
+    // Web: keep the push server's wake-up times in step too.
+    if (kIsWeb) {
+      ref.listenManual(settingsProvider, (_, s) {
+        final settings = s.value;
+        if (settings != null) ref.read(webPushProvider)?.sync(settings);
+      }, fireImmediately: true);
+    }
     // Dates move on while the app sits in the background.
     _lifecycle = AppLifecycleListener(onResume: () {
       ref.invalidate(todayProvider);
       ref.read(syncControllerProvider.notifier).syncNow();
+      final settings = ref.read(settingsProvider).value;
+      if (kIsWeb && settings != null) ref.read(webPushProvider)?.sync(settings);
     });
     // Starts background sync if it is switched on (does nothing otherwise).
     ref.read(syncControllerProvider);

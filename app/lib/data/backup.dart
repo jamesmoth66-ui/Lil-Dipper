@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:io' show gzip;
-import 'dart:isolate';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:drift/drift.dart';
 
+import '../core/gzip.dart';
+import '../core/heavy.dart';
 import '../core/hlc.dart';
 import 'database.dart';
 import 'repositories.dart' show SettingsRepository;
@@ -81,7 +81,7 @@ class BackupService {
     if (passphrase.length < minPassphraseLength) {
       throw ArgumentError('Passphrase must be at least $minPassphraseLength characters');
     }
-    final plain = gzip.encode(utf8.encode(jsonEncode(await payload(now: now))));
+    final plain = await gzipEncode(utf8.encode(jsonEncode(await payload(now: now))));
     final header = <String, Object?>{
       'app': appId,
       'format': format,
@@ -167,7 +167,7 @@ class BackupService {
         secretKey: key,
         aad: _aad(header),
       );
-      return jsonDecode(utf8.decode(gzip.decode(plain))) as Map;
+      return jsonDecode(utf8.decode(await gzipDecode(plain))) as Map;
     } on SecretBoxAuthenticationError {
       throw const FormatException('Wrong passphrase, or the file is damaged.');
     } on PassphraseRequired {
@@ -241,7 +241,7 @@ class BackupService {
     final salt = base64.decode(kdf['salt'] as String);
     // Memory-hard on purpose; run it off the UI isolate so the app stays
     // responsive.
-    return Isolate.run(() async {
+    return runHeavy(() async {
       final key = await Argon2id(parallelism: p, memory: m, iterations: t, hashLength: 32)
           .deriveKey(secretKey: SecretKey(utf8.encode(passphrase)), nonce: salt);
       return key.extractBytes();

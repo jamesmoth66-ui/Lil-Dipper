@@ -51,3 +51,52 @@ Don't commit the values to the repository. Keep them in a local, git-ignored scr
 - [ ] Remove the second device from the phone: the second device shows the "removed" message on its next sync.
 - [ ] A third device can join with the recovery code alone.
 - [ ] In the dashboard **Table Editor → records**, the `ciphertext` column contains only base64. There are no categories, dates or notes anywhere.
+
+## 6. Web app (iPhone home screen) and reminders
+
+The web build is the iPhone route without an Apple Developer account. It uses the same Supabase project. Reminders reach the iPhone through Web Push, so they need two extra server pieces.
+
+### 6.1 Push schema
+
+Run [`migrations/20261215000000_push.sql`](migrations/20261215000000_push.sql) in the **SQL Editor**. It adds `push_subscriptions` (RLS on). For each browser, the server stores only:
+- the push endpoint;
+- the times of day to wake it (`HH:MM`);
+- its time zone.
+
+The server never learns dates, predictions or what a reminder says.
+
+Then run [`tests/push_smoke.sql`](tests/push_smoke.sql). It always ends with an error, which rolls everything back. "push smoke test PASSED" means it works.
+
+### 6.2 Push function
+
+1. **Edge Functions → Deploy a new function → via Editor**:
+   - name it `send-reminders`;
+   - paste [`functions/send-reminders/index.ts`](functions/send-reminders/index.ts);
+   - turn **off** "Enforce JWT verification".
+
+   It is safe to call publicly: each due reminder is claimed atomically, so extra calls send nothing.
+2. **Edge Functions → Secrets:** add `VAPID_PRIVATE_JWK`. Its value is in the git-ignored `supabase/.env.vapid`. Never commit or share it.
+3. **Integrations → Cron:** turn on `pg_cron` and `pg_net`, then run in the SQL Editor (with your project URL):
+
+```sql
+select cron.schedule('send-reminders', '*/5 * * * *', $$
+  select net.http_post(url := 'https://YOUR-PROJECT.supabase.co/functions/v1/send-reminders',
+                       headers := '{"Content-Type": "application/json"}'::jsonb, body := '{}'::jsonb)
+$$);
+```
+
+### 6.3 Build and host
+
+1. Put these in `app/.env.supabase.json` (git-ignored): `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `WEB_PUSH_PUBLIC_KEY`. The public key matches the private one in `.env.vapid`.
+2. Run `app/tool/build_web.sh`. It builds `app/build/web` with:
+   - CanvasKit served from our own domain (no Google CDN);
+   - a strict Content-Security-Policy, written to `_headers` for Cloudflare Pages.
+3. Upload `app/build/web` to Cloudflare Pages, e.g. on `app.lildipper.co.uk`.
+
+### 6.4 On the iPhone
+
+1. Open the site in Safari, then **Share → Add to Home Screen**, and open it from the Home Screen.
+2. Sign in to sync there. A Home Screen app keeps its own storage, separate from Safari tabs.
+3. Switch on reminders in Settings and allow notifications.
+
+Safari may clear website storage after a long time unused. Sync and the recovery code are the backup.

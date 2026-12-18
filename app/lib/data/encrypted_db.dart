@@ -7,29 +7,10 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'db_common.dart';
 import 'secret_store.dart';
 
-/// Thrown when the database exists but can't be opened with the stored key
-/// (e.g. the OS keystore was wiped). The file is left untouched.
-class DatabaseLockedException implements Exception {
-  DatabaseLockedException(this.path);
-  final String path;
-  @override
-  String toString() => 'DatabaseLockedException($path)';
-}
-
-/// Thrown if the SQLite library in use can't encrypt (a build problem: the
-/// sqlite3mc binary was not bundled). We refuse to store data unencrypted.
-class EncryptionUnavailableException implements Exception {
-  @override
-  String toString() => 'SQLite encryption (sqlite3mc) is not available';
-}
-
-const dbKeyName = 'db_key_v1';
-const dbFileName = 'lil_dipper.sqlite';
-
-/// Escapes a value for use inside a single-quoted SQL string literal.
-String _quote(String s) => "'${s.replaceAll("'", "''")}'";
+export 'db_common.dart';
 
 bool _isPlaintextSqlite(File f) {
   if (!f.existsSync() || f.lengthSync() < 16) return false;
@@ -40,20 +21,6 @@ bool _isPlaintextSqlite(File f) {
   } finally {
     header.closeSync();
   }
-}
-
-/// Fails unless the loaded SQLite is SQLite3MultipleCiphers.
-void assertCipherAvailable(Database db) {
-  final rows = db.select('PRAGMA cipher');
-  if (rows.isEmpty || (rows.first.values.first as String?)?.isEmpty != false) {
-    throw EncryptionUnavailableException();
-  }
-}
-
-void _applyKey(Database db, String key) {
-  db.execute('PRAGMA key = ${_quote(key)}');
-  // Touch the schema: with a wrong key this throws "file is not a database".
-  db.select('SELECT count(*) FROM sqlite_master');
 }
 
 /// Encrypts an existing plaintext database file in place (M5 migration for
@@ -71,11 +38,11 @@ void encryptPlaintextFile(File file, String key) {
       // but make sure.
       db.execute('PRAGMA journal_mode = DELETE');
       final before = db.select('SELECT count(*) AS n FROM sqlite_master').first['n'];
-      db.execute('PRAGMA rekey = ${_quote(key)}');
+      db.execute('PRAGMA rekey = ${quoteSql(key)}');
       db.close();
       final check = sqlite3.open(file.path);
       try {
-        _applyKey(check, key);
+        applyDbKey(check, key);
         final after = check.select('SELECT count(*) AS n FROM sqlite_master').first['n'];
         if (after != before) throw StateError('Schema mismatch after encryption');
       } finally {
@@ -107,7 +74,7 @@ QueryExecutor openEncrypted(File file, String key, {bool logStatements = false})
     logStatements: logStatements,
     setup: (db) {
       assertCipherAvailable(db);
-      _applyKey(db, key);
+      applyDbKey(db, key);
       db.execute('PRAGMA foreign_keys = ON');
       db.execute('PRAGMA temp_store = MEMORY');
     },
@@ -142,7 +109,7 @@ Future<QueryExecutor> openAppDatabase(SecretStore secrets) async {
       assertCipherAvailable(probe);
       if (file.lengthSync() > 0) {
         try {
-          _applyKey(probe, k);
+          applyDbKey(probe, k);
         } on SqliteException {
           throw DatabaseLockedException(file.path);
         }
