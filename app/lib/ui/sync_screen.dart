@@ -110,7 +110,9 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (_busy) const LinearProgressIndicator(),
+            // Always occupies the first slot, so showing it doesn't shift the
+            // step below and throw away its state (typed email, "code sent").
+            SizedBox(height: 4, child: _busy ? const LinearProgressIndicator() : null),
             ...switch (_step) {
               _Step.loading => [const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))],
               _Step.unavailable => _unavailable(),

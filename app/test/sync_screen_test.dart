@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,8 +19,12 @@ class FakeBackend implements SyncBackend {
   bool _signedIn = false;
   @override
   final MemoryTransport transport;
+
+  /// When set, sendCode waits for it, like a real network call, so a test can
+  /// look at the screen while the request is still in flight.
+  Completer<void>? holdSendCode;
   @override
-  Future<void> sendCode(String email) async {}
+  Future<void> sendCode(String email) async => holdSendCode?.future;
   @override
   Future<void> verifyCode(String email, String code) async {
     if (code != '123456') throw SyncHttpException(400, 'Invalid or expired code');
@@ -70,8 +76,15 @@ void main() {
     expect(find.text('Sign in with your email'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'friend@example.com');
+    backend.holdSendCode = Completer<void>();
     await tester.tap(find.text('Send code'));
+    await tester.pump(); // a frame while the request is in flight (progress bar shown)
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    backend.holdSendCode!.complete();
     await step();
+    // The form must survive the busy frame: email kept, code field shown.
+    expect(find.text('friend@example.com'), findsOneWidget);
+    expect(find.text('6-digit code'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '000000');
     await tester.tap(find.text('Sign in'));
     await step();
