@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -663,52 +662,48 @@ class _CycleGlass extends StatelessWidget {
       );
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(LdRadius.card),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: Container(
-          padding: const EdgeInsets.all(LdSpace.lg),
-          decoration: BoxDecoration(
-            color: (dark ? const Color(0xFF10162A) : LdColors.cream).withValues(alpha: dark ? 0.72 : 0.8),
-            border: Border.all(color: Colors.white.withValues(alpha: dark ? 0.12 : 0.45)),
-            borderRadius: BorderRadius.circular(LdRadius.card),
-          ),
-          child: Flex(
-            // Side by side normally; stacked when text is enlarged.
-            direction: big ? Axis.vertical : Axis.horizontal,
-            crossAxisAlignment: big ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-            mainAxisSize: big ? MainAxisSize.min : MainAxisSize.max,
-            children: [
-              if (big) summary else Expanded(child: summary),
-              Semantics(
-                button: true,
-                label: 'Moon details: ${moon.phase.label}',
-                excludeSemantics: true,
-                child: InkWell(
-                  onTap: onMoonTap,
-                  borderRadius: BorderRadius.circular(LdRadius.chip),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                    child: Padding(
-                      padding: const EdgeInsets.all(LdSpace.sm),
-                      child: Column(
-                        crossAxisAlignment: big ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.nightlight_round, color: ink, size: 20),
-                          const SizedBox(height: LdSpace.xs),
-                          Text(moon.phase.label, style: LdType.body(ink).copyWith(fontSize: 14)),
-                          Text('Moon in ${moon.sign.label}', style: LdType.body(soft).copyWith(fontSize: 13)),
-                        ],
-                      ),
-                    ),
+    // A plain tint, not a live blur: blurring the animated scene behind it
+    // cost a full extra render pass on every frame and made scrolling stutter.
+    return Container(
+      padding: const EdgeInsets.all(LdSpace.lg),
+      decoration: BoxDecoration(
+        color: (dark ? const Color(0xFF10162A) : LdColors.cream).withValues(alpha: dark ? 0.84 : 0.88),
+        border: Border.all(color: Colors.white.withValues(alpha: dark ? 0.12 : 0.45)),
+        borderRadius: BorderRadius.circular(LdRadius.card),
+      ),
+      child: Flex(
+        // Side by side normally; stacked when text is enlarged.
+        direction: big ? Axis.vertical : Axis.horizontal,
+        crossAxisAlignment: big ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+        mainAxisSize: big ? MainAxisSize.min : MainAxisSize.max,
+        children: [
+          if (big) summary else Expanded(child: summary),
+          Semantics(
+            button: true,
+            label: 'Moon details: ${moon.phase.label}',
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: onMoonTap,
+              borderRadius: BorderRadius.circular(LdRadius.chip),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                child: Padding(
+                  padding: const EdgeInsets.all(LdSpace.sm),
+                  child: Column(
+                    crossAxisAlignment: big ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.nightlight_round, color: ink, size: 20),
+                      const SizedBox(height: LdSpace.xs),
+                      Text(moon.phase.label, style: LdType.body(ink).copyWith(fontSize: 14)),
+                      Text('Moon in ${moon.sign.label}', style: LdType.body(soft).copyWith(fontSize: 13)),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

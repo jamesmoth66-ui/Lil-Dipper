@@ -26,6 +26,11 @@ void main() {
     expect(card.body, 'Your last 3 periods lasted 4–6 days.');
   });
 
+  test('the first period ever logged, on its first day', () {
+    // There is no finished cycle yet; this used to throw (seen on web).
+    expect(todayInsights(periods: [p(0, 1)], logs: const {}, today: d0), isEmpty);
+  });
+
   test('period length needs two past periods', () {
     final i = todayInsights(periods: [p(0, 5), p(28, 5)], logs: const {}, today: d0.addDays(29));
     expect(i.where((x) => x.kind == TodayInsightKind.periodLength), isEmpty);

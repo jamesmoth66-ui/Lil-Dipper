@@ -81,7 +81,8 @@ List<TodayInsight> todayInsights({
   if (!pill && cycleDay <= 7) {
     final done = [for (final c in history) if (!c.current) c.lengthDays!];
     final last = done.isEmpty ? null : done.last;
-    final before = [for (final l in done.take(done.length - 1)) if (l <= longCycleDays) l];
+    // No finished cycle yet (the first period ever logged): nothing before it.
+    final before = [for (final l in done.take(done.isEmpty ? 0 : done.length - 1)) if (l <= longCycleDays) l];
     final earlier = before.sublist(before.length > 6 ? before.length - 6 : 0);
     if (last != null && last <= longCycleDays && earlier.length >= 2) {
       final usual = (earlier.reduce((a, b) => a + b) / earlier.length).round();

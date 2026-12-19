@@ -53,44 +53,44 @@ class _Root extends ConsumerWidget {
     // without this a database that can't be opened (e.g. its key is gone)
     // showed an endless spinner instead of the explanation below.
     final error = settings.error;
-    if (!settings.hasValue &&
-        (error is DatabaseLockedException || error is EncryptionUnavailableException)) {
+    if (!settings.hasValue && (error is DatabaseLockedException || error is EncryptionUnavailableException)) {
       return _openFailed(error!);
     }
     return settings.when(
-          data: (s) => s.onboarded
-              ? const LockGate(child: HomeShell())
-              : const OnboardingScreen(),
-          loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-          error: (e, _) => _openFailed(e),
-        );
+      data: (s) => s.onboarded ? const LockGate(child: HomeShell()) : const OnboardingScreen(),
+      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (e, _) => _openFailed(e),
+    );
   }
 
   static Widget _openFailed(Object e) => Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(
-                e is! DatabaseLockedException
-                    ? 'Could not open your data: $e'
-                    : canResetLocalData && e.keyMissing
-                        ? "Your data in this browser is encrypted with a key the browser no longer "
-                            "has (it may have cleared this site's storage), so it can't be opened. "
-                            'If you use sync, start fresh and sign in again to get your data back.'
-                        : "Your data is encrypted with a key this device no longer has, so it can't be "
-                            'opened. Nothing has been deleted. Restore from an encrypted backup after '
-                            'reinstalling, or contact support.',
-                textAlign: TextAlign.center,
-              ),
-              if (e is DatabaseLockedException && e.keyMissing && canResetLocalData) ...[
-                const SizedBox(height: 24),
-                const _StartFreshButton(),
-              ],
-            ]),
-          ),
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              e is! DatabaseLockedException
+                  ? 'Could not open your data: $e'
+                  : canResetLocalData && e.keyMissing
+                  ? "Your data in this browser is encrypted with a key the browser no longer "
+                        "has (it may have cleared this site's storage), so it can't be opened. "
+                        'If you use sync, start fresh and sign in again to get your data back.'
+                  : "Your data is encrypted with a key this device no longer has, so it can't be "
+                        'opened. Nothing has been deleted. Restore from an encrypted backup after '
+                        'reinstalling, or contact support.',
+              textAlign: TextAlign.center,
+            ),
+            if (e is DatabaseLockedException && e.keyMissing && canResetLocalData) ...[
+              const SizedBox(height: 24),
+              const _StartFreshButton(),
+            ],
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Web only: clears the unreadable data after a confirmation.
@@ -99,23 +99,25 @@ class _StartFreshButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => OutlinedButton(
-        onPressed: () async {
-          final ok = await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Start fresh in this browser?'),
-              content: const Text('This deletes the locked data stored in this browser. It cannot '
-                  'be opened anyway. Data on your other devices and in sync is not touched.'),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Start fresh')),
-              ],
-            ),
-          );
-          if (ok == true) await resetLocalDataAndReload();
-        },
-        child: const Text('Start fresh'),
+    onPressed: () async {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Start fresh in this browser?'),
+          content: const Text(
+            'This deletes the locked data stored in this browser. It cannot '
+            'be opened anyway. Data on your other devices and in sync is not touched.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Start fresh')),
+          ],
+        ),
       );
+      if (ok == true) await resetLocalDataAndReload();
+    },
+    child: const Text('Start fresh'),
+  );
 }
 
 class HomeShell extends ConsumerStatefulWidget {
@@ -139,9 +141,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   void initState() {
     super.initState();
     // Keep scheduled notifications in step with settings and predictions.
-    ref.listenManual(reminderPlanProvider,
-        (_, plans) => ref.read(reminderServiceProvider).apply(plans),
-        fireImmediately: true);
+    ref.listenManual(
+      reminderPlanProvider,
+      (_, plans) => ref.read(reminderServiceProvider).apply(plans),
+      fireImmediately: true,
+    );
     // Web: keep the push server's wake-up times in step too.
     if (kIsWeb) {
       ref.listenManual(settingsProvider, (_, s) {
@@ -150,12 +154,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       }, fireImmediately: true);
     }
     // Dates move on while the app sits in the background.
-    _lifecycle = AppLifecycleListener(onResume: () {
-      ref.invalidate(todayProvider);
-      ref.read(syncControllerProvider.notifier).syncNow();
-      final settings = ref.read(settingsProvider).value;
-      if (kIsWeb && settings != null) ref.read(webPushProvider)?.sync(settings);
-    });
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        ref.invalidate(todayProvider);
+        ref.read(syncControllerProvider.notifier).syncNow();
+        final settings = ref.read(settingsProvider).value;
+        if (kIsWeb && settings != null) ref.read(webPushProvider)?.sync(settings);
+      },
+    );
     // Starts background sync if it is switched on (does nothing otherwise).
     ref.read(syncControllerProvider);
   }
@@ -170,18 +176,19 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final tab = _tabs[_index];
     return Scaffold(
-      // Today draws its own header over the willow scene.
-      appBar: _index == 0 ? null : AppBar(title: Text(tab.label)),
-      body: AnimatedSwitcher(
-        duration: LdMotion.of(context, LdMotion.medium),
-        switchInCurve: LdMotion.curve,
-        transitionBuilder: (child, anim) => FadeTransition(
-          opacity: anim,
-          child: ScaleTransition(scale: Tween(begin: 0.985, end: 1.0).animate(anim), child: child),
-        ),
-        child: KeyedSubtree(key: ValueKey(_index), child: tab.body),
+      body: _TabStack(
+        index: _index,
+        children: [
+          for (final (i, t) in _tabs.indexed)
+            // Today draws its own header over the willow scene.
+            i == 0
+                ? t.body
+                : Scaffold(
+                    appBar: AppBar(title: Text(t.label)),
+                    body: t.body,
+                  ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
@@ -189,11 +196,75 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           if (i != _index) LdHaptics.select();
           setState(() => _index = i);
         },
-        destinations: [
-          for (final t in _tabs)
-            NavigationDestination(icon: Icon(t.icon), label: t.label),
-        ],
+        destinations: [for (final t in _tabs) NavigationDestination(icon: Icon(t.icon), label: t.label)],
       ),
+    );
+  }
+}
+
+/// Holds every visited tab alive, so switching back is instant and keeps
+/// scroll position and state. Only the incoming tab animates (a short fade
+/// and rise); the outgoing one is hidden at once, so two screens are never
+/// drawn over each other. Hidden tabs stop their animations.
+class _TabStack extends StatefulWidget {
+  const _TabStack({required this.index, required this.children});
+  final int index;
+  final List<Widget> children;
+
+  @override
+  State<_TabStack> createState() => _TabStackState();
+}
+
+class _TabStackState extends State<_TabStack> with SingleTickerProviderStateMixin {
+  late final _fade = AnimationController(vsync: this, duration: LdMotion.medium, value: 1);
+  late final _curve = CurvedAnimation(parent: _fade, curve: LdMotion.curve);
+  late final _rise = Tween(begin: const Offset(0, 0.012), end: Offset.zero).animate(_curve);
+  static const kAlwaysStill = AlwaysStoppedAnimation(Offset.zero);
+  late final _visited = {widget.index};
+
+  @override
+  void didUpdateWidget(_TabStack old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) {
+      _visited.add(widget.index);
+      if (reduceMotion(context)) {
+        _fade.value = 1;
+      } else {
+        _fade.forward(from: 0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final (i, child) in widget.children.indexed)
+          if (_visited.contains(i))
+            Offstage(
+              offstage: i != widget.index,
+              child: TickerMode(
+                enabled: i == widget.index,
+                // The same wrappers for every tab, shown or not, so a tab
+                // never loses its state when it comes to the front.
+                child: FadeTransition(
+                  opacity: i == widget.index ? _curve : kAlwaysCompleteAnimation,
+                  child: SlideTransition(
+                    position: i == widget.index ? _rise : kAlwaysStill,
+                    child: RepaintBoundary(child: child),
+                  ),
+                ),
+              ),
+            ),
+      ],
     );
   }
 }

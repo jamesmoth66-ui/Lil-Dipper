@@ -38,8 +38,7 @@ class WillowView extends StatefulWidget {
   State<WillowView> createState() => _WillowViewState();
 }
 
-class _WillowViewState extends State<WillowView>
-    with SingleTickerProviderStateMixin {
+class _WillowViewState extends State<WillowView> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onTick);
   double _time = 0;
   Duration? _origin;
@@ -74,7 +73,10 @@ class _WillowViewState extends State<WillowView>
     final scroll = Scrollable.maybeOf(context)?.position;
     if (scroll != _scroll) {
       _scroll?.removeListener(_onScroll);
-      _scroll = scroll?..addListener(_onScroll);
+      _scroll?.isScrollingNotifier.removeListener(_updateAnimating);
+      _scroll = scroll
+        ?..addListener(_onScroll)
+        ..isScrollingNotifier.addListener(_updateAnimating);
     }
     _updateAnimating();
   }
@@ -87,9 +89,12 @@ class _WillowViewState extends State<WillowView>
     _updateAnimating();
   }
 
-  /// Runs the clock only while motion is allowed and the scene is in view.
+  /// Runs the clock only while motion is allowed, the scene is in view and
+  /// the page is not being scrolled. Holding the scene still mid-scroll keeps
+  /// every scroll frame equally cheap, so the scroll stays smooth.
   void _updateAnimating() {
-    final run = !_reduceMotion && !_scrolledAway;
+    final scrolling = _scroll?.isScrollingNotifier.value ?? false;
+    final run = !_reduceMotion && !_scrolledAway && !scrolling;
     if (run == _animating) return;
     _animating = run;
     if (run) {
@@ -129,12 +134,7 @@ class _WillowViewState extends State<WillowView>
     setState(() {
       _strandSeed = (_strandSeed + 17) % 72;
       // With reduced motion, show the ripple only (no falling movement).
-      _drops.add(
-        LeafDrop(
-          _strandSeed,
-          reduce ? _time - LeafDrop.fallSeconds - 0.6 : _time,
-        ),
-      );
+      _drops.add(LeafDrop(_strandSeed, reduce ? _time - LeafDrop.fallSeconds - 0.6 : _time));
     });
   }
 
@@ -142,6 +142,7 @@ class _WillowViewState extends State<WillowView>
   void dispose() {
     widget.controller?.removeListener(_onDrop);
     _scroll?.removeListener(_onScroll);
+    _scroll?.isScrollingNotifier.removeListener(_updateAnimating);
     _wake?.cancel();
     _ticker.dispose();
     super.dispose();
@@ -155,8 +156,7 @@ class _WillowViewState extends State<WillowView>
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTapUp: (d) {
-          if (widget.onMoonTap != null &&
-              _moonRect.inflate(24).contains(d.localPosition)) {
+          if (widget.onMoonTap != null && _moonRect.inflate(24).contains(d.localPosition)) {
             widget.onMoonTap!();
           }
         },

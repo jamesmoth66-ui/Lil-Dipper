@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show LazyDatabase;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show FlutterError, FlutterErrorDetails, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/local_date.dart';
@@ -133,12 +133,19 @@ final todayInsightsProvider = Provider<List<TodayInsight>?>((ref) {
   final settings = ref.watch(settingsProvider).value;
   if (periods == null || logs == null || settings == null) return null;
   final hidden = settings.hiddenCards;
-  return todayInsights(
-    periods: periods,
-    logs: logs,
-    today: ref.watch(todayProvider),
-    pill: settings.pillPack != null,
-    tags: settings.tagLabels,
-    max: 99,
-  ).where((i) => !hidden.contains(i.id)).take(3).toList();
+  // The cards are extras: if working them out ever fails, report it and show
+  // none, rather than letting the error take the whole Today screen down.
+  try {
+    return todayInsights(
+      periods: periods,
+      logs: logs,
+      today: ref.watch(todayProvider),
+      pill: settings.pillPack != null,
+      tags: settings.tagLabels,
+      max: 99,
+    ).where((i) => !hidden.contains(i.id)).take(3).toList();
+  } catch (e, st) {
+    FlutterError.reportError(FlutterErrorDetails(exception: e, stack: st, library: 'today insights'));
+    return const [];
+  }
 });
