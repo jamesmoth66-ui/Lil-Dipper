@@ -217,7 +217,7 @@ class _MonthGrid extends ConsumerWidget {
           Builder(
             builder: (context) {
               final d = month.addDays(i);
-              final kind = dayKindOf(d, periods, prediction);
+              final kind = dayKindOf(d, periods, prediction, today: today);
               final hasLog = logged.contains(d.epochDay);
               final future = d.isAfter(today);
               final k = dayKindLabel(kind);
@@ -297,7 +297,7 @@ class _DayPanel extends ConsumerWidget {
     final log = ref.watch(dayLogProvider(day)).value;
     final scheme = Theme.of(context).colorScheme;
     final future = day.isAfter(today);
-    final kind = dayKindOf(day, periods, prediction);
+    final kind = dayKindOf(day, periods, prediction, today: today);
     final cycleDay = future ? null : PeriodRanges.cycleDay(periods, day);
     final settings = ref.watch(settingsProvider).value;
     final entries = [
@@ -328,11 +328,8 @@ class _DayPanel extends ConsumerWidget {
       transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
       // The default layout centres the card at its content's width; keep it
       // full width, lined up with the grid above.
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topLeft,
-        fit: StackFit.passthrough,
-        children: [...previous, ?current],
-      ),
+      layoutBuilder: (current, previous) =>
+          Stack(alignment: Alignment.topLeft, fit: StackFit.passthrough, children: [...previous, ?current]),
       child: Card.outlined(
         key: ValueKey(day),
         margin: EdgeInsets.zero,
@@ -411,27 +408,37 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall;
     Widget item(DayKind kind, String label, {bool today = false, bool log = false}) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         ExcludeSemantics(
-          child: DayMark(kind: kind, label: '', isToday: today, hasLog: log, size: 22),
+          child: DayMark(kind: kind, label: '', isToday: today, hasLog: log, size: 16),
         ),
-        const SizedBox(width: 6),
-        Text(label),
+        const SizedBox(width: 4),
+        Text(label, style: style),
       ],
     );
-    return Wrap(
-      alignment: WrapAlignment.center,
-      spacing: 16,
-      runSpacing: 8,
-      children: [
-        item(DayKind.period, 'Period'),
-        item(DayKind.predictedPeriod, 'Predicted'),
-        if (fertility) ...[item(DayKind.fertile, 'Fertile'), item(DayKind.ovulation, 'Ovulation')],
-        item(DayKind.none, 'Logged', log: true),
-        item(DayKind.none, 'Today', today: true),
-      ],
+    final items = [
+      item(DayKind.period, 'Period'),
+      item(DayKind.predictedPeriod, 'Predicted'),
+      if (fertility) ...[item(DayKind.fertile, 'Fertile'), item(DayKind.ovulation, 'Ovulation')],
+      item(DayKind.none, 'Logged', log: true),
+      item(DayKind.none, 'Today', today: true),
+    ];
+    // One line, shrunk a little on narrow phones. With large text it wraps
+    // instead, so the words never get smaller than the user asked for.
+    if (MediaQuery.textScalerOf(context).scale(1) > 1.15) {
+      return Wrap(alignment: WrapAlignment.center, spacing: 16, runSpacing: 8, children: items);
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, w) in items.indexed) ...[if (i > 0) const SizedBox(width: 12), w],
+        ],
+      ),
     );
   }
 }

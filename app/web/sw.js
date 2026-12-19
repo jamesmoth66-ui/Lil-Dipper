@@ -12,30 +12,54 @@ const CACHE = 'ld-push';
 const LATE_MIN = 15;
 const EARLY_MIN = 1;
 
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
-// Offline start: the app's own files are fetched from the network first (so
-// a new version is picked up at once) and the last good copy is kept for when
-// there is no connection. Only same-origin GETs; sync traffic to Supabase is
-// never cached.
-const SHELL = 'ld-shell';
+// Opening fast, and offline: each released build of the app is saved once
+// in its own cache ('ld-shell-<build>') and opened straight from there, with
+// no download and no network round trips. build_web.sh writes the build id
+// below; a new deploy changes it, so the browser installs this worker again,
+// saves the new build in the background, and the next opening uses it. Only
+// same-origin GETs; sync traffic to Supabase is never cached.
+const BUILD = '__BUILD__';
+const DEV = BUILD.startsWith('__'); // flutter run: always fetch, never serve stale files
+const SHELL = DEV ? 'ld-shell-dev' : `ld-shell-${BUILD}`;
+const CORE = ['./', 'flutter_bootstrap.js', 'main.dart.js', 'manifest.json', 'sqlite3mc.wasm'];
+
+self.addEventListener('install', (event) => {
+  // The new build is saved before this worker takes over; if that fails, the
+  // old worker and its build stay in charge.
+  event.waitUntil((async () => {
+    if (!DEV) {
+      const cache = await caches.open(SHELL);
+      await cache.addAll(CORE.map((u) => new Request(u, { cache: 'no-cache' })));
+    }
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  for (const key of await caches.keys()) {
+    if (key.startsWith('ld-shell') && key !== SHELL) await caches.delete(key);
+  }
+  await self.clients.claim();
+})()));
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(SHELL);
+    const navigate = req.mode === 'navigate';
+    if (!DEV) {
+      const hit = await cache.match(navigate ? './' : req, { ignoreSearch: true });
+      if (hit) return hit;
+    }
     try {
       const res = await fetch(req);
-      if (res.ok && res.type === 'basic') await cache.put(req, res.clone()).catch(() => {});
+      if (res.ok && res.type === 'basic') await cache.put(navigate ? './' : req, res.clone()).catch(() => {});
       return res;
     } catch (err) {
-      const hit = await cache.match(req, { ignoreSearch: true });
+      const hit = await cache.match(navigate ? './' : req, { ignoreSearch: true });
       if (hit) return hit;
-      if (req.mode === 'navigate') {
-        const index = await cache.match('./');
-        if (index) return index;
-      }
       throw err;
     }
   })());

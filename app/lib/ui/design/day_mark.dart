@@ -10,8 +10,11 @@ import 'tokens.dart';
 /// What a day shows, recorded data winning over predictions.
 enum DayKind { none, period, predictedPeriod, fertile, ovulation }
 
-DayKind dayKindOf(LocalDate d, List<PeriodRange> periods, Prediction? prediction) {
+DayKind dayKindOf(LocalDate d, List<PeriodRange> periods, Prediction? prediction, {required LocalDate today}) {
   if (PeriodRanges.isPeriodDay(periods, d)) return DayKind.period;
+  if (prediction != null && restOfCurrentPeriod(d, periods, prediction.periodLength, today)) {
+    return DayKind.predictedPeriod;
+  }
   return switch (prediction?.on(d) ?? DayPrediction.none) {
     DayPrediction.period => DayKind.predictedPeriod,
     DayPrediction.fertile => DayKind.fertile,
@@ -20,14 +23,24 @@ DayKind dayKindOf(LocalDate d, List<PeriodRange> periods, Prediction? prediction
   };
 }
 
+/// True for the days still expected in a period that is going on now: the
+/// latest period was logged today or yesterday and is shorter so far than
+/// the usual [periodLength]. Only today and later days count.
+bool restOfCurrentPeriod(LocalDate d, List<PeriodRange> periods, int periodLength, LocalDate today) {
+  if (d.isBefore(today) || periods.isEmpty) return false;
+  final last = periods.reduce((a, b) => b.start.isAfter(a.start) ? b : a);
+  if (last.end.isBefore(today.addDays(-1)) || last.start.isAfter(today)) return false;
+  return d.isAfter(last.end) && d.isBefore(last.start.addDays(periodLength));
+}
+
 /// Words for screen readers (and tooltips).
 String dayKindLabel(DayKind k) => switch (k) {
-      DayKind.period => 'period day',
-      DayKind.predictedPeriod => 'period predicted',
-      DayKind.fertile => 'fertile window, estimated',
-      DayKind.ovulation => 'estimated ovulation',
-      DayKind.none => '',
-    };
+  DayKind.period => 'period day',
+  DayKind.predictedPeriod => 'period predicted',
+  DayKind.fertile => 'fertile window, estimated',
+  DayKind.ovulation => 'estimated ovulation',
+  DayKind.none => '',
+};
 
 /// The calendar-day mark from the design system: solid terracotta for a
 /// recorded period, a dashed ring for a predicted one, a soft band for the
@@ -63,8 +76,8 @@ class DayMark extends StatelessWidget {
     final fg = onSolid
         ? Colors.white
         : dimmed && kind == DayKind.none
-            ? scheme.onSurface.withValues(alpha: 0.38)
-            : scheme.onSurface;
+        ? scheme.onSurface.withValues(alpha: 0.38)
+        : scheme.onSurface;
     return SizedBox.square(
       dimension: size,
       child: CustomPaint(
@@ -81,7 +94,7 @@ class DayMark extends StatelessWidget {
           child: Text(
             label,
             // Cells are fixed-size: grow with text size, but only so far.
-                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+            textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
             style: (textStyle ?? const TextStyle(fontSize: 15)).copyWith(
               color: fg,
               fontWeight: isToday || selected ? FontWeight.w600 : null,
@@ -139,7 +152,10 @@ class _DayMarkPainter extends CustomPainter {
           ..lineTo(c.dx, c.dy + d)
           ..lineTo(c.dx - d, c.dy)
           ..close();
-        canvas.drawPath(diamond, fill..color = dark ? LdColors.ovulation.withValues(alpha: 0.55) : LdColors.fertileSoft);
+        canvas.drawPath(
+          diamond,
+          fill..color = dark ? LdColors.ovulation.withValues(alpha: 0.55) : LdColors.fertileSoft,
+        );
         canvas.drawPath(diamond, stroke..color = dark ? LdColors.fertileSoft : LdColors.ovulation);
       case DayKind.none:
         break;

@@ -38,7 +38,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     // Nothing until periods load, so the empty state doesn't flash.
     if (!periodsAsync.hasValue) {
       return periodsAsync.hasError
-          ? const Center(child: Padding(padding: EdgeInsets.all(LdSpace.xl), child: Text("Couldn't load your periods.")))
+          ? const Center(
+              child: Padding(padding: EdgeInsets.all(LdSpace.xl), child: Text("Couldn't load your periods.")),
+            )
           : const SizedBox.shrink();
     }
     final periods = periodsAsync.value!;
@@ -47,28 +49,40 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 
     final history = cycleHistory(periods, today);
     final allLengths = [for (final c in history) ?c.lengthDays];
-    final lengths = [for (final l in allLengths) if (l <= longCycleDays) l];
+    final lengths = [
+      for (final l in allLengths)
+        if (l <= longCycleDays) l,
+    ];
     final leftOut = allLengths.length - lengths.length;
     final avgCycle = lengths.isEmpty ? null : (lengths.reduce((a, b) => a + b) / lengths.length).round();
-    final avgPeriod = (history.map((c) => c.periodDays).reduce((a, b) => a + b) / history.length).round();
+    final periodLengths = finishedPeriodLengths(history);
+    final avgPeriod = periodLengths.isEmpty
+        ? null
+        : (periodLengths.reduce((a, b) => a + b) / periodLengths.length).round();
     final reg = regularity(lengths);
     final expected = ref.watch(predictionProvider)?.cycleLength ?? avgCycle ?? 28;
     final logs = ref.watch(recentLogsProvider).value ?? const {};
     final patterns = logPatterns(periods, logs, tags: ref.watch(settingsProvider).value?.tagLabels ?? const {});
-    final shown = [for (final p in patterns) if (_filter == null || p.category == _filter) p];
+    final shown = [
+      for (final p in patterns)
+        if (_filter == null || p.category == _filter) p,
+    ];
 
     final newestFirst = history.reversed.toList();
     final rows = _showAll ? newestFirst : newestFirst.take(6).toList();
     // Long cycles run off the end rather than squash every other bar.
     final scaleMax = math.max(
       40,
-      math.min(longCycleDays, [for (final c in history) c.lengthDays ?? math.max(c.daysSoFar, expected)].reduce(math.max)),
+      math.min(
+        longCycleDays,
+        [for (final c in history) c.lengthDays ?? math.max(c.daysSoFar, expected)].reduce(math.max),
+      ),
     );
 
     Widget section(String t) => Padding(
-          padding: const EdgeInsets.fromLTRB(0, LdSpace.xl, 0, LdSpace.sm),
-          child: Semantics(header: true, child: Text(t, style: LdType.label(scheme.onSurfaceVariant))),
-        );
+      padding: const EdgeInsets.fromLTRB(0, LdSpace.xl, 0, LdSpace.sm),
+      child: Semantics(header: true, child: Text(t, style: LdType.label(scheme.onSurfaceVariant))),
+    );
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(LdSpace.lg, LdSpace.sm, LdSpace.lg, LdSpace.xxl),
@@ -83,15 +97,17 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   hint: avgCycle == null
                       ? (leftOut > 0 ? 'Long cycles are left out' : 'Shows after your second period')
                       : 'From ${lengths.length} ${lengths.length == 1 ? 'cycle' : 'cycles'}'
-                          '${leftOut > 0 ? ' · $leftOut over $longCycleDays days left out' : ''}',
+                            '${leftOut > 0 ? ' · $leftOut over $longCycleDays days left out' : ''}',
                 ),
               ),
               const SizedBox(width: LdSpace.md),
               Expanded(
                 child: _Stat(
                   label: 'Average period',
-                  value: days(avgPeriod),
-                  hint: 'From ${history.length} ${history.length == 1 ? 'period' : 'periods'}',
+                  value: avgPeriod == null ? '–' : days(avgPeriod),
+                  hint: avgPeriod == null
+                      ? 'Shows once your first period ends'
+                      : 'From ${periodLengths.length} ${periodLengths.length == 1 ? 'period' : 'periods'}',
                 ),
               ),
             ],
@@ -171,20 +187,17 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             final end = c.lengthDays ?? c.daysSoFar;
             return [
               for (var d = 0; d < end; d++)
-                if (double.tryParse(logs[c.start.epochDay + d]?[Category.temperature]?.firstOrNull ?? '')
-                    case final t?)
+                if (double.tryParse(logs[c.start.epochDay + d]?[Category.temperature]?.firstOrNull ?? '') case final t?)
                   (d + 1, t),
             ];
           }
+
           final now = temps(history.last);
           final before = history.length > 1 ? temps(history[history.length - 2]) : const <(int, double)>[];
           // Waits for settings, so the axis doesn't flip from °C to °F.
           final f = ref.watch(settingsProvider).value?.fahrenheit;
           if ((now.isEmpty && before.isEmpty) || f == null) return const <Widget>[];
-          return [
-            section('TEMPERATURE'),
-            _TemperatureChart(current: now, previous: before, fahrenheit: f),
-          ];
+          return [section('TEMPERATURE'), _TemperatureChart(current: now, previous: before, fahrenheit: f)];
         }(),
         section('FOR APPOINTMENTS'),
         Card.filled(
@@ -285,25 +298,25 @@ class _RegularityCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final (icon, title, body) = switch (reg.level) {
       RegularityLevel.unknown => (
-          Icons.hourglass_empty,
-          'Regularity',
-          'Log three full cycles to see how much yours vary.',
-        ),
+        Icons.hourglass_empty,
+        'Regularity',
+        'Log three full cycles to see how much yours vary.',
+      ),
       RegularityLevel.regular => (
-          Icons.check_circle_outline,
-          'Your cycles are regular',
-          'Your last $count cycles were ${reg.min}–${reg.max} days long.',
-        ),
+        Icons.check_circle_outline,
+        'Your cycles are regular',
+        'Your last $count cycles were ${reg.min}–${reg.max} days long.',
+      ),
       RegularityLevel.somewhat => (
-          Icons.swap_horiz,
-          'Your cycles vary a little',
-          'Your last $count cycles were ${reg.min}–${reg.max} days long. Some people find stress, travel or sleep changes shift their cycle.',
-        ),
+        Icons.swap_horiz,
+        'Your cycles vary a little',
+        'Your last $count cycles were ${reg.min}–${reg.max} days long. Some people find stress, travel or sleep changes shift their cycle.',
+      ),
       RegularityLevel.varies => (
-          Icons.waves,
-          'Your cycles vary a lot',
-          'Your last $count cycles were ${reg.min}–${reg.max} days long, so estimates are wider. If this is new for you, a doctor or nurse can help.',
-        ),
+        Icons.waves,
+        'Your cycles vary a lot',
+        'Your last $count cycles were ${reg.min}–${reg.max} days long, so estimates are wider. If this is new for you, a doctor or nurse can help.',
+      ),
     };
     return Card.outlined(
       margin: EdgeInsets.zero,
@@ -340,17 +353,17 @@ class _HistoryLegend extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     Widget swatch(Color c, String l, {bool line = false}) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: line ? 2 : 12,
-              height: 12,
-              decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(line ? 1 : 3)),
-            ),
-            const SizedBox(width: LdSpace.xs),
-            Text(l, style: style),
-          ],
-        );
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: line ? 2 : 12,
+          height: 12,
+          decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(line ? 1 : 3)),
+        ),
+        const SizedBox(width: LdSpace.xs),
+        Text(l, style: style),
+      ],
+    );
     return ExcludeSemantics(
       child: Wrap(
         spacing: LdSpace.lg,
@@ -521,10 +534,7 @@ class _CycleBarPainter extends CustomPainter {
         ..strokeWidth = 1.2;
       _dashedRRect(canvas, ghost, paint);
     }
-    canvas.drawRRect(
-      RRect.fromLTRBR(x0, top, x0 + length * unit * progress, top + h, r),
-      Paint()..color = fill,
-    );
+    canvas.drawRRect(RRect.fromLTRBR(x0, top, x0 + length * unit * progress, top + h, r), Paint()..color = fill);
     canvas.drawRRect(
       RRect.fromLTRBR(x0, top, x0 + math.min(period, length) * unit * progress, top + h, r),
       Paint()..color = LdColors.period,
@@ -665,8 +675,7 @@ class _HeatStripPainter extends CustomPainter {
     const barH = 12.0;
     for (var i = 0; i < counts.length; i++) {
       final c = counts[i];
-      final paint = Paint()
-        ..color = c == 0 ? empty : Color.lerp(color.withValues(alpha: 0.25), color, c / maxC)!;
+      final paint = Paint()..color = c == 0 ? empty : Color.lerp(color.withValues(alpha: 0.25), color, c / maxC)!;
       canvas.drawRRect(
         RRect.fromLTRBR(i * cell + 0.75, 0, (i + 1) * cell - 0.75, barH, const Radius.circular(2)),
         paint,
@@ -675,7 +684,10 @@ class _HeatStripPainter extends CustomPainter {
     final tp = TextPainter(textDirection: TextDirection.ltr);
     for (final d in [1, 7, 14, 21, 28, 35]) {
       if (d > counts.length) break;
-      tp.text = TextSpan(text: '$d', style: TextStyle(fontSize: 9, color: ink));
+      tp.text = TextSpan(
+        text: '$d',
+        style: TextStyle(fontSize: 9, color: ink),
+      );
       tp.layout();
       final x = ((d - 0.5) * cell - tp.width / 2).clamp(0.0, size.width - tp.width);
       tp.paint(canvas, Offset(x, barH + 1));
@@ -749,10 +761,7 @@ class _ReportSheet extends StatelessWidget {
                 ),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(LdSpace.lg),
-                  child: SelectableText(
-                    report,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
-                  ),
+                  child: SelectableText(report, style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5)),
                 ),
               ),
             ),
@@ -806,16 +815,16 @@ class _TemperatureChart extends StatelessWidget {
     final summary = current.isEmpty
         ? 'No readings yet this cycle.'
         : t(cLo) == t(cHi)
-            ? '${current.length} ${current.length == 1 ? 'reading' : 'readings'} this cycle: ${t(cLo)}.'
-            : '${current.length} readings this cycle, ${t(cLo)} to ${t(cHi)}.';
+        ? '${current.length} ${current.length == 1 ? 'reading' : 'readings'} this cycle: ${t(cLo)}.'
+        : '${current.length} readings this cycle, ${t(cLo)} to ${t(cHi)}.';
     Widget key(Color c, String l, {bool faint = false}) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(width: 14, height: faint ? 2 : 3, color: c),
-            const SizedBox(width: LdSpace.xs),
-            Text(l, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-          ],
-        );
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 14, height: faint ? 2 : 3, color: c),
+        const SizedBox(width: LdSpace.xs),
+        Text(l, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+      ],
+    );
     return Card.outlined(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -826,10 +835,14 @@ class _TemperatureChart extends StatelessWidget {
             Text(summary, style: text.bodyMedium),
             const SizedBox(height: LdSpace.sm),
             ExcludeSemantics(
-              child: Wrap(spacing: LdSpace.lg, children: [
-                key(LdColors.riverSlate, 'This cycle'),
-                if (previous.isNotEmpty) key(scheme.onSurfaceVariant.withValues(alpha: 0.45), 'Previous cycle', faint: true),
-              ]),
+              child: Wrap(
+                spacing: LdSpace.lg,
+                children: [
+                  key(LdColors.riverSlate, 'This cycle'),
+                  if (previous.isNotEmpty)
+                    key(scheme.onSurfaceVariant.withValues(alpha: 0.45), 'Previous cycle', faint: true),
+                ],
+              ),
             ),
             const SizedBox(height: LdSpace.sm),
             Semantics(
@@ -894,11 +907,15 @@ class _TempPainter extends CustomPainter {
     final mid = (lo + hi) / 2, span = math.max(0.6, hi - lo + 0.2);
     final yLo = mid - span / 2, yHi = mid + span / 2;
     final days = [...current, ...previous].map((p) => p.$1).fold(28, math.max);
-    Offset at(int day, double c) => Offset(left + (day - 1) / math.max(1, days - 1) * w, 4 + (yHi - c) / (yHi - yLo) * h);
+    Offset at(int day, double c) =>
+        Offset(left + (day - 1) / math.max(1, days - 1) * w, 4 + (yHi - c) / (yHi - yLo) * h);
 
     final tp = TextPainter(textDirection: TextDirection.ltr);
     void label(String s, Offset o, {bool right = false}) {
-      tp.text = TextSpan(text: s, style: TextStyle(fontSize: 10, color: ink));
+      tp.text = TextSpan(
+        text: s,
+        style: TextStyle(fontSize: 10, color: ink),
+      );
       tp.layout();
       tp.paint(canvas, Offset(right ? o.dx - tp.width : o.dx - tp.width / 2, o.dy));
     }

@@ -102,10 +102,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     super.dispose();
   }
 
-  /// The day "Not yet" was tapped on the late banner. Static so it survives
-  /// the tab switcher rebuilding this screen; it hides the banner that day only.
-  static LocalDate? _lateDismissedOn;
-
   /// Confirms a log with a falling leaf, a haptic and a snackbar; [undo]
   /// adds an Undo action that reverses it.
   void _confirm(String what, {Future<void> Function()? undo}) {
@@ -181,10 +177,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   @override
   Widget build(BuildContext context) {
     final today = ref.watch(todayProvider);
-    final periods = ref.watch(periodsProvider).value ?? const [];
+    final periodsState = ref.watch(periodsProvider);
+    final periods = periodsState.value ?? const [];
     final log = ref.watch(dayLogProvider(today)).value;
     final prediction = ref.watch(predictionProvider);
     final settings = ref.watch(settingsProvider).value;
+    // Until periods and settings have loaded, Today shows the scene only, so
+    // it never flashes "Log your period to get started" or a wrong card.
+    final loaded = periodsState.hasValue && settings != null;
     // Null while loading, so the card never flashes "not logged".
     final pillTaken = ref.watch(pillTakenDaysProvider).value;
     final insights = ref.watch(todayInsightsProvider);
@@ -199,7 +199,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final height = MediaQuery.sizeOf(context).height;
-    final lateBanner = prediction != null && prediction.lateDays > 0 && !cycle.onPeriod && _lateDismissedOn != today;
+    final lateBanner =
+        loaded && prediction != null && prediction.lateDays > 0 && !cycle.onPeriod && settings.lateDismissedOn != today;
 
     final logged = [
       if (log != null)
@@ -276,156 +277,165 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         ),
                       ),
                     ),
-                    Positioned(
-                      left: LdSpace.lg,
-                      right: LdSpace.lg,
-                      bottom: LdSpace.lg,
-                      child: _CycleGlass(cycle: cycle, today: today, moon: moon, dark: darkScene, onMoonTap: showMoon),
-                    ),
+                    if (loaded)
+                      Positioned(
+                        left: LdSpace.lg,
+                        right: LdSpace.lg,
+                        bottom: LdSpace.lg,
+                        child: _CycleGlass(
+                          cycle: cycle,
+                          today: today,
+                          moon: moon,
+                          dark: darkScene,
+                          onMoonTap: showMoon,
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
-            SliverPadding(
-              padding: const EdgeInsets.all(LdSpace.lg),
-              sliver: SliverList.list(
-                children: [
-                  _QuickLog(
-                    onPeriod: cycle.onPeriod,
-                    onTogglePeriod: () => _togglePeriod(today, cycle.onPeriod),
-                    onLog: () {
-                      LdHaptics.select();
-                      showDayLogSheet(context, today);
-                    },
-                  ),
-                  if (lateBanner) ...[
-                    const SizedBox(height: LdSpace.lg),
-                    FadeIn(
-                      child: _LateBanner(
-                        lateDays: prediction.lateDays,
-                        onStartedToday: () => _togglePeriod(today, false),
-                        onStartedEarlier: () => _startedEarlier(today),
-                        onNotYet: () => setState(() => _TodayScreenState._lateDismissedOn = today),
-                      ),
-                    ),
-                  ],
-                  if ((settings?.pillPack, pillTaken) case (final pack?, final taken?)) ...[
-                    const SizedBox(height: LdSpace.lg),
-                    PillCard(pack: pack, today: today, taken: taken, onToggle: _togglePill),
-                  ],
-                  // A long gap since the last period isn't a cycle worth drawing.
-                  if (cycle.current != null && today.daysSince(cycle.current!.start) < 75) ...[
-                    const SizedBox(height: LdSpace.xl),
-                    Text('THIS CYCLE', style: LdType.label(scheme.onSurfaceVariant)),
-                    const SizedBox(height: LdSpace.sm),
-                    // Keyed by the cycle start so a new cycle scrolls back to today.
-                    _Timeline(
-                      key: ValueKey(cycle.current!.start),
-                      cycle: cycle,
-                      today: today,
-                      onTapDay: (d) => showDayLogSheet(context, d),
-                    ),
-                  ],
-                  if (prediction != null) ...[
-                    const SizedBox(height: LdSpace.lg),
-                    _PredictionCard(
-                      prediction: prediction,
-                      today: today,
+            if (loaded)
+              SliverPadding(
+                padding: const EdgeInsets.all(LdSpace.lg),
+                sliver: SliverList.list(
+                  children: [
+                    _QuickLog(
                       onPeriod: cycle.onPeriod,
-                      goal: goal,
-                      // The late banner above already says it.
-                      lateShown: lateBanner,
+                      onTogglePeriod: () => _togglePeriod(today, cycle.onPeriod),
+                      onLog: () {
+                        LdHaptics.select();
+                        showDayLogSheet(context, today);
+                      },
                     ),
-                  ],
-                  if (insights != null && insights.isNotEmpty) ...[
-                    const SizedBox(height: LdSpace.xl),
-                    Text('FROM YOUR LOGS', style: LdType.label(scheme.onSurfaceVariant)),
-                    const SizedBox(height: LdSpace.sm),
-                    for (final i in insights)
-                      Padding(
-                        key: ValueKey(i.id),
-                        padding: const EdgeInsets.only(bottom: LdSpace.sm),
-                        child: FadeIn(
-                          child: _InsightCard(
-                            insight: i,
-                            onLog: i.kind == TodayInsightKind.pattern ? () => _logFromInsight(today, i) : null,
-                            onHide: () async {
-                              final undo = await _toggleCardPref('cards_hidden', i.id, settings);
-                              if (undo != null) {
-                                _confirm(
-                                  i.label == null
-                                      ? 'Hidden. You won\'t see this note again'
-                                      : 'Hidden. No more notes about ${i.label}',
-                                  undo: undo,
-                                );
-                              }
-                            },
-                          ),
+                    if (lateBanner) ...[
+                      const SizedBox(height: LdSpace.lg),
+                      FadeIn(
+                        child: _LateBanner(
+                          lateDays: prediction.lateDays,
+                          onStartedToday: () => _togglePeriod(today, false),
+                          onStartedEarlier: () => _startedEarlier(today),
+                          onNotYet: () =>
+                              ref.read(settingsRepositoryProvider).setAll({'late_dismissed_on': '${today.epochDay}'}),
                         ),
                       ),
-                    Text('Based on what you logged. A guide, not a diagnosis.', style: text.bodySmall),
-                  ],
-                  const SizedBox(height: LdSpace.xl),
-                  Text('HOW DOES TODAY FEEL?', style: LdType.label(scheme.onSurfaceVariant)),
-                  const SizedBox(height: LdSpace.sm),
-                  Wrap(
-                    spacing: LdSpace.sm,
-                    runSpacing: LdSpace.xs,
-                    children: [
-                      for (final a in Atmosphere.values)
-                        PressScale(
-                          child: Semantics(
-                            hint: 'Shows ${a.label.toLowerCase()} in the willow scene',
-                            child: ChoiceChip(
-                              label: Text(a.feeling),
-                              selected: feelingKey == a.name,
-                              onSelected: (on) async {
-                                LdHaptics.select();
-                                final previous = feelingKey;
-                                final entries = ref.read(entryRepositoryProvider);
-                                await entries.setValues(today, Category.feeling, on ? {a.name} : const {});
-                                if (on) {
+                    ],
+                    if ((settings.pillPack, pillTaken) case (final pack?, final taken?)) ...[
+                      const SizedBox(height: LdSpace.lg),
+                      PillCard(pack: pack, today: today, taken: taken, onToggle: _togglePill),
+                    ],
+                    // A long gap since the last period isn't a cycle worth drawing.
+                    if (cycle.current != null && today.daysSince(cycle.current!.start) < 75) ...[
+                      const SizedBox(height: LdSpace.xl),
+                      Text('THIS CYCLE', style: LdType.label(scheme.onSurfaceVariant)),
+                      const SizedBox(height: LdSpace.sm),
+                      // Keyed by the cycle start so a new cycle scrolls back to today.
+                      _Timeline(
+                        key: ValueKey(cycle.current!.start),
+                        cycle: cycle,
+                        today: today,
+                        onTapDay: (d) => showDayLogSheet(context, d),
+                      ),
+                    ],
+                    if (prediction != null) ...[
+                      const SizedBox(height: LdSpace.lg),
+                      _PredictionCard(
+                        prediction: prediction,
+                        today: today,
+                        onPeriod: cycle.onPeriod,
+                        goal: goal,
+                        // The late banner above already says it.
+                        lateShown: lateBanner,
+                      ),
+                    ],
+                    if (insights != null && insights.isNotEmpty) ...[
+                      const SizedBox(height: LdSpace.xl),
+                      Text('FROM YOUR LOGS', style: LdType.label(scheme.onSurfaceVariant)),
+                      const SizedBox(height: LdSpace.sm),
+                      for (final i in insights)
+                        Padding(
+                          key: ValueKey(i.id),
+                          padding: const EdgeInsets.only(bottom: LdSpace.sm),
+                          child: FadeIn(
+                            child: _InsightCard(
+                              insight: i,
+                              onLog: i.kind == TodayInsightKind.pattern ? () => _logFromInsight(today, i) : null,
+                              onHide: () async {
+                                final undo = await _toggleCardPref('cards_hidden', i.id, settings);
+                                if (undo != null) {
                                   _confirm(
-                                    'Feeling ${a.feeling.toLowerCase()} logged',
-                                    undo: () => entries.setValues(
-                                      today,
-                                      Category.feeling,
-                                      previous == null ? const {} : {previous},
-                                    ),
+                                    i.label == null
+                                        ? 'Hidden. You won\'t see this note again'
+                                        : 'Hidden. No more notes about ${i.label}',
+                                    undo: undo,
                                   );
                                 }
                               },
                             ),
                           ),
                         ),
+                      Text('Based on what you logged. A guide, not a diagnosis.', style: text.bodySmall),
                     ],
-                  ),
-                  if (logged.isNotEmpty || (log?.note ?? '').isNotEmpty) ...[
                     const SizedBox(height: LdSpace.xl),
-                    Text('LOGGED TODAY', style: LdType.label(scheme.onSurfaceVariant)),
+                    Text('HOW DOES TODAY FEEL?', style: LdType.label(scheme.onSurfaceVariant)),
                     const SizedBox(height: LdSpace.sm),
                     Wrap(
                       spacing: LdSpace.sm,
                       runSpacing: LdSpace.xs,
-                      children: [for (final l in logged) Chip(label: Text(l))],
+                      children: [
+                        for (final a in Atmosphere.values)
+                          PressScale(
+                            child: Semantics(
+                              hint: 'Shows ${a.label.toLowerCase()} in the willow scene',
+                              child: ChoiceChip(
+                                label: Text(a.feeling),
+                                selected: feelingKey == a.name,
+                                onSelected: (on) async {
+                                  LdHaptics.select();
+                                  final previous = feelingKey;
+                                  final entries = ref.read(entryRepositoryProvider);
+                                  await entries.setValues(today, Category.feeling, on ? {a.name} : const {});
+                                  if (on) {
+                                    _confirm(
+                                      'Feeling ${a.feeling.toLowerCase()} logged',
+                                      undo: () => entries.setValues(
+                                        today,
+                                        Category.feeling,
+                                        previous == null ? const {} : {previous},
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    if ((log?.note ?? '').isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: LdSpace.sm),
-                        child: Text(log!.note!, style: text.bodyMedium),
+                    if (logged.isNotEmpty || (log?.note ?? '').isNotEmpty) ...[
+                      const SizedBox(height: LdSpace.xl),
+                      Text('LOGGED TODAY', style: LdType.label(scheme.onSurfaceVariant)),
+                      const SizedBox(height: LdSpace.sm),
+                      Wrap(
+                        spacing: LdSpace.sm,
+                        runSpacing: LdSpace.xs,
+                        children: [for (final l in logged) Chip(label: Text(l))],
                       ),
+                      if ((log?.note ?? '').isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: LdSpace.sm),
+                          child: Text(log!.note!, style: text.bodyMedium),
+                        ),
+                    ],
+                    if (phase != null) ...[
+                      const SizedBox(height: LdSpace.xl),
+                      Text(
+                        cycle.showPhase ? 'FOR THIS PHASE' : 'FOR TODAY',
+                        style: LdType.label(scheme.onSurfaceVariant),
+                      ),
+                    ],
                   ],
-                  if (phase != null) ...[
-                    const SizedBox(height: LdSpace.xl),
-                    Text(
-                      cycle.showPhase ? 'FOR THIS PHASE' : 'FOR TODAY',
-                      style: LdType.label(scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ),
-            if (phase != null)
+            if (loaded && phase != null)
               SliverToBoxAdapter(
                 child: SizedBox(
                   height: MediaQuery.textScalerOf(context).scale(150) + 64,
@@ -436,7 +446,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       for (final c in _orderedCards(phase, settings))
                         _PhaseCardView(
                           card: c,
-                          liked: settings?.likedCards.contains(c.id) ?? false,
+                          liked: settings.likedCards.contains(c.id),
                           onLike: () => _toggleCardPref('cards_liked', c.id, settings),
                           onHide: () async {
                             final undo = await _toggleCardPref('cards_hidden', c.id, settings);
@@ -509,7 +519,7 @@ class _Timeline extends ConsumerWidget {
       start: start,
       length: length,
       today: today,
-      kindOf: (d) => dayKindOf(d, periods, prediction),
+      kindOf: (d) => dayKindOf(d, periods, prediction, today: today),
       hasLog: (d) => logged.contains(d.epochDay),
       onTapDay: onTapDay,
     );
@@ -649,7 +659,8 @@ class _CycleGlass extends StatelessWidget {
       final detail = [
         if (c.phaseLabel != null) '${c.phaseLabel} phase',
         if (c.fertile) 'Fertile window',
-        if (c.phaseLabel != null) 'Estimated',
+        // A logged period day is not an estimate.
+        if (c.phaseLabel != null && !c.onPeriod) 'Estimated',
       ].join(' · ');
       summary = Column(
         crossAxisAlignment: CrossAxisAlignment.start,

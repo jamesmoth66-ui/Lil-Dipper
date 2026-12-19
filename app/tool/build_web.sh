@@ -37,4 +37,21 @@ cat > build/web/_headers <<HEADERS
 /index.html
   Cache-Control: no-cache
 HEADERS
+# Stamp the service worker with this build's id (a hash of the app files),
+# so phones save each new version once and then open it without downloading.
+python - <<'PY'
+import hashlib, pathlib
+web = pathlib.Path('build/web')
+h = hashlib.sha256()
+for name in ['main.dart.js', 'flutter_bootstrap.js', 'index.html', 'sqlite3mc.wasm', 'manifest.json']:
+    h.update((web / name).read_bytes())
+for f in sorted((web / 'canvaskit').rglob('*')):
+    if f.is_file():
+        h.update(f.read_bytes())
+sw = web / 'sw.js'
+text = sw.read_text(encoding='utf-8')
+assert "'__BUILD__'" in text, 'sw.js build placeholder missing'
+sw.write_text(text.replace("'__BUILD__'", "'" + h.hexdigest()[:16] + "'"), encoding='utf-8')
+PY
+
 echo "Built build/web (with _headers)."

@@ -26,8 +26,11 @@ String cycleReport({
   }
 
   final all = [for (final c in history) ?c.lengthDays];
-  final counted = [for (final l in all) if (l <= longCycleDays) l];
-  final periodsLen = [for (final c in history) c.periodDays];
+  final counted = [
+    for (final l in all)
+      if (l <= longCycleDays) l,
+  ];
+  final periodsLen = finishedPeriodLengths(history);
   String avg(List<int> xs) => _days((xs.reduce((a, b) => a + b) / xs.length).round());
   String range(List<int> xs) {
     final lo = xs.reduce((a, b) => a < b ? a : b), hi = xs.reduce((a, b) => a > b ? a : b);
@@ -38,25 +41,35 @@ String cycleReport({
     ..writeln()
     ..writeln('OVERVIEW');
   if (counted.isEmpty) {
-    b.writeln(all.isEmpty
-        ? 'Average cycle: needs two logged periods'
-        : 'Average cycle: not shown, every logged cycle is over $longCycleDays days');
+    b.writeln(
+      all.isEmpty
+          ? 'Average cycle: needs two logged periods'
+          : 'Average cycle: not shown, every logged cycle is over $longCycleDays days',
+    );
   } else {
-    b.writeln('Average cycle: ${avg(counted)} (${counted.length} '
-        '${counted.length == 1 ? 'cycle' : 'cycles'}, range ${range(counted)})');
+    b.writeln(
+      'Average cycle: ${avg(counted)} (${counted.length} '
+      '${counted.length == 1 ? 'cycle' : 'cycles'}, range ${range(counted)})',
+    );
   }
   final leftOut = all.length - counted.length;
   if (leftOut > 0) {
     b.writeln('Cycles over $longCycleDays days (not in the average): $leftOut');
   }
-  b.writeln('Average period: ${avg(periodsLen)} (range ${range(periodsLen)})');
+  b.writeln(
+    periodsLen.isEmpty
+        ? 'Average period: shows once the first period ends'
+        : 'Average period: ${avg(periodsLen)} (range ${range(periodsLen)})',
+  );
   final reg = regularity(counted);
-  b.writeln('Variation: ${switch (reg.level) {
-    RegularityLevel.unknown => 'needs three cycles',
-    RegularityLevel.regular => 'small (${_days(reg.range)} between shortest and longest of the last ${counted.length.clamp(0, 6)})',
-    RegularityLevel.somewhat => 'moderate (${_days(reg.range)} between shortest and longest of the last ${counted.length.clamp(0, 6)})',
-    RegularityLevel.varies => 'large (${_days(reg.range)} between shortest and longest of the last ${counted.length.clamp(0, 6)})',
-  }}');
+  b.writeln(
+    'Variation: ${switch (reg.level) {
+      RegularityLevel.unknown => 'needs three cycles',
+      RegularityLevel.regular => 'small (${_days(reg.range)} between shortest and longest of the last ${counted.length.clamp(0, 6)})',
+      RegularityLevel.somewhat => 'moderate (${_days(reg.range)} between shortest and longest of the last ${counted.length.clamp(0, 6)})',
+      RegularityLevel.varies => 'large (${_days(reg.range)} between shortest and longest of the last ${counted.length.clamp(0, 6)})',
+    }}',
+  );
   final current = history.last;
   b.writeln('Current cycle: day ${current.daysSoFar}, started ${date(current.start)}');
   if (prediction != null) {
@@ -87,8 +100,10 @@ String cycleReport({
 
   b
     ..writeln()
-    ..writeln('Self-logged in the Lil Dipper app. Estimates are not a diagnosis '
-        'and not a method of contraception.');
+    ..writeln(
+      'Self-logged in the Lil Dipper app. Estimates are not a diagnosis '
+      'and not a method of contraception.',
+    );
   return b.toString();
 }
 

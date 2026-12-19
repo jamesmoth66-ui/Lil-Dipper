@@ -42,6 +42,14 @@ void main() {
     expect(r.toLowerCase(), isNot(contains('safe')));
   });
 
+  test('a period still going is left out of the average period', () {
+    // Day 2 of a period: logged today, so it may not have ended.
+    final r = cycleReport(periods: [p(30, 5), p(1, 2)], today: today, prediction: null, patterns: const [], date: fmt);
+    expect(r, contains('Average period: 5 days (range 5 days)'));
+    final first = cycleReport(periods: [p(0, 1)], today: today, prediction: null, patterns: const [], date: fmt);
+    expect(first, contains('Average period: shows once the first period ends'));
+  });
+
   test('empty history', () {
     final r = cycleReport(periods: const [], today: today, prediction: null, patterns: const [], date: fmt);
     expect(r, contains('No periods logged yet.'));
