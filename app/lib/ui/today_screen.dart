@@ -92,9 +92,14 @@ class TodayScreen extends ConsumerStatefulWidget {
 class _TodayScreenState extends ConsumerState<TodayScreen> {
   final _willow = WillowController();
 
+  /// True once the scene has scrolled up under the status bar, which then
+  /// gets a solid backing so the clock never sits on top of cards.
+  final _scrolledPast = ValueNotifier(false);
+
   @override
   void dispose() {
     _willow.dispose();
+    _scrolledPast.dispose();
     super.dispose();
   }
 
@@ -110,19 +115,21 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     LdHaptics.confirm();
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(
-        content: Text(what),
-        duration: Duration(seconds: undo == null ? 2 : 4),
-        action: undo == null
-            ? null
-            : SnackBarAction(
-                label: 'Undo',
-                onPressed: () {
-                  LdHaptics.select();
-                  undo();
-                },
-              ),
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(what),
+          duration: Duration(seconds: undo == null ? 2 : 4),
+          action: undo == null
+              ? null
+              : SnackBarAction(
+                  label: 'Undo',
+                  onPressed: () {
+                    LdHaptics.select();
+                    undo();
+                  },
+                ),
+        ),
+      );
   }
 
   Future<void> _togglePeriod(LocalDate day, bool wasOn) async {
@@ -193,6 +200,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final height = MediaQuery.sizeOf(context).height;
+    final lateBanner = prediction != null && prediction.lateDays > 0 && !cycle.onPeriod && _lateDismissedOn != today;
 
     final logged = [
       if (log != null)
@@ -201,196 +209,248 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           if (c != Category.note && c != Category.feeling && !(c == Category.pill && settings?.pillPack != null))
             // Not until settings load, or °C shows for a moment before °F.
             if (c != Category.temperature || settings != null)
-            for (final v in log.of(c))
-              if (optionLabel(c, v, fahrenheit: settings?.fahrenheit ?? false, tags: settings?.tagLabels ?? const {})
-                  case final l when l.isNotEmpty)
-                l,
+              for (final v in log.of(c))
+                if (optionLabel(c, v, fahrenheit: settings?.fahrenheit ?? false, tags: settings?.tagLabels ?? const {})
+                    case final l when l.isNotEmpty)
+                  l,
     ];
 
     void showMoon() => _showMoonSheet(context, moon, cycle);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: darkScene ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: (height * 0.52).clamp(360.0, 560.0),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  WillowView(
-                    season: cycle.position?.season ?? 0,
-                    moonElongation: moon.elongation,
-                    atmosphere: atmosphere,
-                    controller: _willow,
-                    onMoonTap: showMoon,
-                    semanticLabel: phase == null
-                        ? 'Willow at night. ${moon.phase.label}.'
-                        : cycle.phaseLabel == null
-                            ? 'Willow in ${phase.season.toLowerCase()}. ${moon.phase.label}.'
-                            : 'Willow in ${phase.season.toLowerCase()}, ${cycle.phaseLabel} phase. ${moon.phase.label}.',
-                  ),
-                  SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(LdSpace.lg, LdSpace.md, LdSpace.lg, 0),
-                      child: Text(
-                        formatLong(today),
-                        style: LdType.title(darkScene ? LdColors.inkDark : LdColors.inkLight).copyWith(fontSize: 18),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: LdSpace.lg,
-                    right: LdSpace.lg,
-                    bottom: LdSpace.lg,
-                    child: _CycleGlass(cycle: cycle, today: today, moon: moon, dark: darkScene, onMoonTap: showMoon),
-                  ),
-                ],
+    final heroHeight = (height * 0.52).clamp(360.0, 560.0);
+    final topInset = MediaQuery.paddingOf(context).top;
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: _scrolledPast,
+      builder: (context, past, scroller) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: darkScene && !past ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Stack(
+          children: [
+            scroller!,
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: topInset,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: past ? 1 : 0,
+                  duration: LdMotion.of(context, LdMotion.medium),
+                  child: ColoredBox(color: scheme.surface),
+                ),
               ),
             ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.all(LdSpace.lg),
-            sliver: SliverList.list(
-              children: [
-                _QuickLog(
-                  onPeriod: cycle.onPeriod,
-                  onTogglePeriod: () => _togglePeriod(today, cycle.onPeriod),
-                  onLog: () {
-                    LdHaptics.select();
-                    showDayLogSheet(context, today);
-                  },
-                ),
-                if (prediction != null && prediction.lateDays > 0 && !cycle.onPeriod && _lateDismissedOn != today) ...[
-                  const SizedBox(height: LdSpace.lg),
-                  FadeIn(
-                    child: _LateBanner(
-                      lateDays: prediction.lateDays,
-                      onStartedToday: () => _togglePeriod(today, false),
-                      onStartedEarlier: () => _startedEarlier(today),
-                      onNotYet: () => setState(() => _TodayScreenState._lateDismissedOn = today),
+          ],
+        ),
+      ),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) {
+          if (n.depth == 0) _scrolledPast.value = n.metrics.pixels > heroHeight - topInset;
+          return false;
+        },
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: heroHeight,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    WillowView(
+                      season: cycle.position?.season ?? 0,
+                      moonElongation: moon.elongation,
+                      atmosphere: atmosphere,
+                      controller: _willow,
+                      onMoonTap: showMoon,
+                      semanticLabel: phase == null
+                          ? 'Willow at night. ${moon.phase.label}.'
+                          : cycle.phaseLabel == null
+                          ? 'Willow in ${phase.season.toLowerCase()}. ${moon.phase.label}.'
+                          : 'Willow in ${phase.season.toLowerCase()}, ${cycle.phaseLabel} phase. ${moon.phase.label}.',
                     ),
-                  ),
-                ],
-                if ((settings?.pillPack, pillTaken) case (final pack?, final taken?)) ...[
-                  const SizedBox(height: LdSpace.lg),
-                  PillCard(pack: pack, today: today, taken: taken, onToggle: _togglePill),
-                ],
-                // A long gap since the last period isn't a cycle worth drawing.
-                if (cycle.current != null && today.daysSince(cycle.current!.start) < 75) ...[
-                  const SizedBox(height: LdSpace.xl),
-                  Text('THIS CYCLE', style: LdType.label(scheme.onSurfaceVariant)),
-                  const SizedBox(height: LdSpace.sm),
-                  // Keyed by the cycle start so a new cycle scrolls back to today.
-                  _Timeline(
-                    key: ValueKey(cycle.current!.start),
-                    cycle: cycle,
-                    today: today,
-                    onTapDay: (d) => showDayLogSheet(context, d),
-                  ),
-                ],
-                if (prediction != null) ...[
-                  const SizedBox(height: LdSpace.lg),
-                  _PredictionCard(prediction: prediction, today: today, onPeriod: cycle.onPeriod, goal: goal),
-                ],
-                if (insights != null && insights.isNotEmpty) ...[
-                  const SizedBox(height: LdSpace.xl),
-                  Text('FROM YOUR LOGS', style: LdType.label(scheme.onSurfaceVariant)),
-                  const SizedBox(height: LdSpace.sm),
-                  for (final i in insights)
-                    Padding(
-                      key: ValueKey(i.id),
-                      padding: const EdgeInsets.only(bottom: LdSpace.sm),
-                      child: FadeIn(
-                        child: _InsightCard(
-                          insight: i,
-                          onLog: i.kind == TodayInsightKind.pattern ? () => _logFromInsight(today, i) : null,
-                          onHide: () async {
-                            final undo = await _toggleCardPref('cards_hidden', i.id, settings);
-                            if (undo != null) {
-                              _confirm(
-                                i.label == null ? 'Hidden. You won\'t see this note again' : 'Hidden. No more notes about ${i.label}',
-                                undo: undo,
-                              );
-                            }
-                          },
+                    SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(LdSpace.lg, LdSpace.md, LdSpace.lg, 0),
+                        child: Text(
+                          formatLong(today),
+                          style: LdType.title(darkScene ? LdColors.inkDark : LdColors.inkLight).copyWith(fontSize: 18),
                         ),
                       ),
                     ),
-                  Text('Based on what you logged. A guide, not a diagnosis.', style: text.bodySmall),
-                ],
-                const SizedBox(height: LdSpace.xl),
-                Text('HOW DOES TODAY FEEL?', style: LdType.label(scheme.onSurfaceVariant)),
-                const SizedBox(height: LdSpace.sm),
-                Wrap(
-                  spacing: LdSpace.sm,
-                  runSpacing: LdSpace.xs,
-                  children: [
-                    for (final a in Atmosphere.values)
-                      PressScale(
-                        child: Semantics(
-                          hint: 'Shows ${a.label.toLowerCase()} in the willow scene',
-                          child: ChoiceChip(
-                            label: Text(a.feeling),
-                            selected: feelingKey == a.name,
-                            onSelected: (on) async {
-                              LdHaptics.select();
-                              final previous = feelingKey;
-                              final entries = ref.read(entryRepositoryProvider);
-                              await entries.setValues(today, Category.feeling, on ? {a.name} : const {});
-                              if (on) {
+                    Positioned(
+                      left: LdSpace.lg,
+                      right: LdSpace.lg,
+                      bottom: LdSpace.lg,
+                      child: _CycleGlass(cycle: cycle, today: today, moon: moon, dark: darkScene, onMoonTap: showMoon),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.all(LdSpace.lg),
+              sliver: SliverList.list(
+                children: [
+                  _QuickLog(
+                    onPeriod: cycle.onPeriod,
+                    onTogglePeriod: () => _togglePeriod(today, cycle.onPeriod),
+                    onLog: () {
+                      LdHaptics.select();
+                      showDayLogSheet(context, today);
+                    },
+                  ),
+                  if (lateBanner) ...[
+                    const SizedBox(height: LdSpace.lg),
+                    FadeIn(
+                      child: _LateBanner(
+                        lateDays: prediction.lateDays,
+                        onStartedToday: () => _togglePeriod(today, false),
+                        onStartedEarlier: () => _startedEarlier(today),
+                        onNotYet: () => setState(() => _TodayScreenState._lateDismissedOn = today),
+                      ),
+                    ),
+                  ],
+                  if ((settings?.pillPack, pillTaken) case (final pack?, final taken?)) ...[
+                    const SizedBox(height: LdSpace.lg),
+                    PillCard(pack: pack, today: today, taken: taken, onToggle: _togglePill),
+                  ],
+                  // A long gap since the last period isn't a cycle worth drawing.
+                  if (cycle.current != null && today.daysSince(cycle.current!.start) < 75) ...[
+                    const SizedBox(height: LdSpace.xl),
+                    Text('THIS CYCLE', style: LdType.label(scheme.onSurfaceVariant)),
+                    const SizedBox(height: LdSpace.sm),
+                    // Keyed by the cycle start so a new cycle scrolls back to today.
+                    _Timeline(
+                      key: ValueKey(cycle.current!.start),
+                      cycle: cycle,
+                      today: today,
+                      onTapDay: (d) => showDayLogSheet(context, d),
+                    ),
+                  ],
+                  if (prediction != null) ...[
+                    const SizedBox(height: LdSpace.lg),
+                    _PredictionCard(
+                      prediction: prediction,
+                      today: today,
+                      onPeriod: cycle.onPeriod,
+                      goal: goal,
+                      // The late banner above already says it.
+                      lateShown: lateBanner,
+                    ),
+                  ],
+                  if (insights != null && insights.isNotEmpty) ...[
+                    const SizedBox(height: LdSpace.xl),
+                    Text('FROM YOUR LOGS', style: LdType.label(scheme.onSurfaceVariant)),
+                    const SizedBox(height: LdSpace.sm),
+                    for (final i in insights)
+                      Padding(
+                        key: ValueKey(i.id),
+                        padding: const EdgeInsets.only(bottom: LdSpace.sm),
+                        child: FadeIn(
+                          child: _InsightCard(
+                            insight: i,
+                            onLog: i.kind == TodayInsightKind.pattern ? () => _logFromInsight(today, i) : null,
+                            onHide: () async {
+                              final undo = await _toggleCardPref('cards_hidden', i.id, settings);
+                              if (undo != null) {
                                 _confirm(
-                                  'Feeling ${a.feeling.toLowerCase()} logged',
-                                  undo: () => entries.setValues(
-                                      today, Category.feeling, previous == null ? const {} : {previous}),
+                                  i.label == null
+                                      ? 'Hidden. You won\'t see this note again'
+                                      : 'Hidden. No more notes about ${i.label}',
+                                  undo: undo,
                                 );
                               }
                             },
                           ),
                         ),
                       ),
+                    Text('Based on what you logged. A guide, not a diagnosis.', style: text.bodySmall),
                   ],
-                ),
-                if (logged.isNotEmpty || (log?.note ?? '').isNotEmpty) ...[
                   const SizedBox(height: LdSpace.xl),
-                  Text('LOGGED TODAY', style: LdType.label(scheme.onSurfaceVariant)),
+                  Text('HOW DOES TODAY FEEL?', style: LdType.label(scheme.onSurfaceVariant)),
                   const SizedBox(height: LdSpace.sm),
-                  Wrap(spacing: LdSpace.sm, runSpacing: LdSpace.xs, children: [for (final l in logged) Chip(label: Text(l))]),
-                  if ((log?.note ?? '').isNotEmpty)
-                    Padding(padding: const EdgeInsets.only(top: LdSpace.sm), child: Text(log!.note!, style: text.bodyMedium)),
-                ],
-                if (phase != null) ...[
-                  const SizedBox(height: LdSpace.xl),
-                  Text(cycle.showPhase ? 'FOR THIS PHASE' : 'FOR TODAY', style: LdType.label(scheme.onSurfaceVariant)),
-                ],
-              ],
-            ),
-          ),
-          if (phase != null)
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: MediaQuery.textScalerOf(context).scale(150) + 64,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: LdSpace.lg),
-                  children: [
-                    for (final c in _orderedCards(phase, settings))
-                      _PhaseCardView(
-                        card: c,
-                        liked: settings?.likedCards.contains(c.id) ?? false,
-                        onLike: () => _toggleCardPref('cards_liked', c.id, settings),
-                        onHide: () async {
-                          final undo = await _toggleCardPref('cards_hidden', c.id, settings);
-                          if (undo != null) _confirm('Hidden. You won\'t see "${c.title}" again', undo: undo);
-                        },
+                  Wrap(
+                    spacing: LdSpace.sm,
+                    runSpacing: LdSpace.xs,
+                    children: [
+                      for (final a in Atmosphere.values)
+                        PressScale(
+                          child: Semantics(
+                            hint: 'Shows ${a.label.toLowerCase()} in the willow scene',
+                            child: ChoiceChip(
+                              label: Text(a.feeling),
+                              selected: feelingKey == a.name,
+                              onSelected: (on) async {
+                                LdHaptics.select();
+                                final previous = feelingKey;
+                                final entries = ref.read(entryRepositoryProvider);
+                                await entries.setValues(today, Category.feeling, on ? {a.name} : const {});
+                                if (on) {
+                                  _confirm(
+                                    'Feeling ${a.feeling.toLowerCase()} logged',
+                                    undo: () => entries.setValues(
+                                      today,
+                                      Category.feeling,
+                                      previous == null ? const {} : {previous},
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (logged.isNotEmpty || (log?.note ?? '').isNotEmpty) ...[
+                    const SizedBox(height: LdSpace.xl),
+                    Text('LOGGED TODAY', style: LdType.label(scheme.onSurfaceVariant)),
+                    const SizedBox(height: LdSpace.sm),
+                    Wrap(
+                      spacing: LdSpace.sm,
+                      runSpacing: LdSpace.xs,
+                      children: [for (final l in logged) Chip(label: Text(l))],
+                    ),
+                    if ((log?.note ?? '').isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: LdSpace.sm),
+                        child: Text(log!.note!, style: text.bodyMedium),
                       ),
                   ],
-                ),
+                  if (phase != null) ...[
+                    const SizedBox(height: LdSpace.xl),
+                    Text(
+                      cycle.showPhase ? 'FOR THIS PHASE' : 'FOR TODAY',
+                      style: LdType.label(scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ],
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: LdSpace.xl)),
-        ],
+            if (phase != null)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: MediaQuery.textScalerOf(context).scale(150) + 64,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: LdSpace.lg),
+                    children: [
+                      for (final c in _orderedCards(phase, settings))
+                        _PhaseCardView(
+                          card: c,
+                          liked: settings?.likedCards.contains(c.id) ?? false,
+                          onLike: () => _toggleCardPref('cards_liked', c.id, settings),
+                          onHide: () async {
+                            final undo = await _toggleCardPref('cards_hidden', c.id, settings);
+                            if (undo != null) _confirm('Hidden. You won\'t see "${c.title}" again', undo: undo);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: LdSpace.xl)),
+          ],
+        ),
       ),
     );
   }
@@ -561,7 +621,13 @@ void _showMoonSheet(BuildContext context, MoonDay moon, TodayCycle cycle) {
 }
 
 class _CycleGlass extends StatelessWidget {
-  const _CycleGlass({required this.cycle, required this.today, required this.moon, required this.dark, required this.onMoonTap});
+  const _CycleGlass({
+    required this.cycle,
+    required this.today,
+    required this.moon,
+    required this.dark,
+    required this.onMoonTap,
+  });
   final TodayCycle cycle;
   final LocalDate today;
   final MoonDay moon;
@@ -592,10 +658,7 @@ class _CycleGlass extends StatelessWidget {
         children: [
           Text(label, style: LdType.label(soft)),
           AnimatedValueText(number, style: LdType.number(ink)),
-          if (detail.isNotEmpty) ...[
-            const SizedBox(height: LdSpace.xs),
-            Text(detail, style: LdType.body(ink)),
-          ],
+          if (detail.isNotEmpty) ...[const SizedBox(height: LdSpace.xs), Text(detail, style: LdType.body(ink))],
         ],
       );
     }
@@ -661,29 +724,39 @@ class _QuickLog extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     Widget action(IconData icon, String label, Color tint, VoidCallback onTap) => Expanded(
-          child: PressScale(child: Material(
-            color: Color.alphaBlend(tint.withValues(alpha: 0.14), scheme.surface),
+      child: PressScale(
+        child: Material(
+          color: Color.alphaBlend(tint.withValues(alpha: 0.14), scheme.surface),
+          borderRadius: BorderRadius.circular(LdRadius.chip),
+          child: InkWell(
             borderRadius: BorderRadius.circular(LdRadius.chip),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(LdRadius.chip),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: LdSpace.md, horizontal: LdSpace.sm),
-                child: Column(
-                  children: [
-                    Icon(icon, color: scheme.brightness == Brightness.dark ? scheme.onSurface : tint),
-                    const SizedBox(height: LdSpace.xs),
-                    Text(label, textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurface, fontSize: 14)),
-                  ],
-                ),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: LdSpace.md, horizontal: LdSpace.sm),
+              child: Column(
+                children: [
+                  Icon(icon, color: scheme.brightness == Brightness.dark ? scheme.onSurface : tint),
+                  const SizedBox(height: LdSpace.xs),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: scheme.onSurface, fontSize: 14),
+                  ),
+                ],
               ),
             ),
-          )),
-        );
+          ),
+        ),
+      ),
+    );
     return Row(
       children: [
-        action(onPeriod ? Icons.close : Icons.water_drop_outlined, onPeriod ? 'Not a period day' : 'Period today',
-            LdColors.period, onTogglePeriod),
+        action(
+          onPeriod ? Icons.close : Icons.water_drop_outlined,
+          onPeriod ? 'Not a period day' : 'Period today',
+          LdColors.period,
+          onTogglePeriod,
+        ),
         const SizedBox(width: LdSpace.sm),
         action(Icons.edit_note, 'Log today', LdColors.deepBotanical, onLog),
       ],
@@ -739,12 +812,15 @@ class _PhaseCardView extends StatelessWidget {
                 icon: const Icon(Icons.favorite_border, size: 20),
                 selectedIcon: Icon(Icons.favorite, size: 20, color: tint),
               ),
-              const Spacer(),
-              Flexible(
-                child: TextButton(
-                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: LdSpace.sm)),
-                  onPressed: onHide,
-                  child: const Text('Not for me', maxLines: 1, overflow: TextOverflow.ellipsis),
+              // No Spacer: it would take half the row and cut the label short.
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: LdSpace.sm)),
+                    onPressed: onHide,
+                    child: const Text('Not for me', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
                 ),
               ),
             ],
@@ -782,7 +858,10 @@ class _InsightCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, color: color, size: 22)),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(icon, color: color, size: 22),
+                ),
                 const SizedBox(width: LdSpace.md),
                 Expanded(
                   child: Column(
@@ -818,12 +897,21 @@ class _InsightCard extends StatelessWidget {
 }
 
 class _PredictionCard extends StatelessWidget {
-  const _PredictionCard({required this.prediction, required this.today, required this.onPeriod, required this.goal});
+  const _PredictionCard({
+    required this.prediction,
+    required this.today,
+    required this.onPeriod,
+    required this.goal,
+    this.lateShown = false,
+  });
 
   final Prediction prediction;
   final LocalDate today;
   final bool onPeriod;
   final Goal goal;
+
+  /// The late banner is on screen, so a "Period is N days late" row would repeat it.
+  final bool lateShown;
 
   @override
   Widget build(BuildContext context) {
@@ -837,19 +925,24 @@ class _PredictionCard extends StatelessWidget {
         : p.windows.firstWhere((w) => !w.end.isBefore(today), orElse: () => p.windows.last);
 
     final rows = <(IconData, Color, String, String?)>[
-      if (!onPeriod)
+      if (!onPeriod && !(lateShown && p.lateDays > 0))
         (
           Icons.water_drop_outlined,
           periodColor,
           p.lateDays > 0
               ? 'Period is ${days(p.lateDays)} late'
               : untilNext == 0
-                  ? 'Period may start today'
-                  : 'Next period in ${days(untilNext)}',
+              ? 'Period may start today'
+              : 'Next period in ${days(untilNext)}',
           p.lateDays > 0 ? null : '${formatLong(next.start)} · ± ${days(p.spread)}',
         )
-      else
-        (Icons.water_drop_outlined, periodColor, 'Next period around ${formatShort(next.start)}', '± ${days(p.spread)}'),
+      else if (onPeriod)
+        (
+          Icons.water_drop_outlined,
+          periodColor,
+          'Next period around ${formatShort(next.start)}',
+          '± ${days(p.spread)}',
+        ),
       if (window != null)
         (
           Icons.spa_outlined,
@@ -857,8 +950,8 @@ class _PredictionCard extends StatelessWidget {
           window.ovulation == today
               ? 'Ovulation day (estimate)'
               : window.contains(today)
-                  ? 'Fertile window'
-                  : 'Fertile window in ${days(window.start.daysSince(today))}',
+              ? 'Fertile window'
+              : 'Fertile window in ${days(window.start.daysSince(today))}',
           window.confirmed
               ? 'Ovulation ${formatShort(window.ovulation)}, from your LH test'
               : 'Ovulation expected ${formatShort(window.ovulation)}',
@@ -889,7 +982,10 @@ class _PredictionCard extends StatelessWidget {
                 subtitle: subtitle == null ? null : Text(subtitle),
               ),
             for (final n in notes)
-              Padding(padding: const EdgeInsets.only(top: LdSpace.xs), child: Text(n, style: text.bodySmall)),
+              Padding(
+                padding: const EdgeInsets.only(top: LdSpace.xs),
+                child: Text(n, style: text.bodySmall),
+              ),
           ],
         ),
       ),

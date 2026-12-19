@@ -10,9 +10,11 @@ import 'package:material_ui/material_ui.dart';
 import '../core/local_date.dart';
 import '../core/pin_hash.dart';
 import '../data/backup.dart';
+import '../data/flo_importer.dart';
 import '../data/providers.dart';
 import '../data/repositories.dart';
 import '../domain/csv_export.dart';
+import '../domain/flo_import.dart';
 import '../domain/pill.dart';
 import '../services/file_share.dart';
 import '../services/web_push.dart';
@@ -303,6 +305,12 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: const Text('Merge a backup file into this app'),
           onTap: () => _import(context, ref),
         ),
+        ListTile(
+          leading: const Icon(Icons.move_to_inbox_outlined),
+          title: const Text('Import from Flo'),
+          subtitle: const Text('Your periods and logs from a Flo data export'),
+          onTap: () => _importFlo(context, ref),
+        ),
 
         header('About'),
         const Padding(
@@ -489,6 +497,66 @@ class SettingsScreen extends ConsumerWidget {
           ref.read(backupServiceProvider).import(contents, passphrase: passphrase));
       messenger.showSnackBar(SnackBar(
         content: Text('Backup merged: ${summary.changed} changes applied'),
+      ));
+    } on FormatException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));
+    }
+  }
+  Future<void> _importFlo(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import from Flo'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'First get your data from Flo: in the Flo app, ask for a copy of your data '
+            '(Profile or Menu, then your data or privacy settings, or ask Flo support). '
+            'Choose the JSON format. Flo emails you the file.\n\n'
+            'Then choose that file here. It is read on this device only. Your periods, '
+            'symptoms, moods and notes are added to what is already here; nothing you '
+            'logged in Lil Dipper is replaced.',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Choose file')),
+        ],
+      ),
+    );
+    if (go != true || !context.mounted) return;
+    try {
+      final files = await FilePicker.pickFiles(dialogTitle: 'Choose your Flo export (JSON)');
+      if (files.isEmpty) return;
+      final flo = FloExport.parse(utf8.decode(await files.first.readAsBytes(), allowMalformed: true));
+      if (!context.mounted) return;
+      final range = floRangeLabel(flo);
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Add this to Lil Dipper?'),
+          content: Text([
+            '${flo.periods.length} periods${range.isEmpty ? '' : ' ($range)'}',
+            '${flo.loggedDays} days with symptoms, moods or notes',
+            if (flo.skipped > 0) '${flo.skipped} items couldn\'t be read and will be left out',
+          ].join('\n')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Import')),
+          ],
+        ),
+      );
+      if (ok != true || !context.mounted) return;
+      final importer = FloImporter(
+        ref.read(databaseProvider),
+        ref.read(periodRepositoryProvider),
+        ref.read(entryRepositoryProvider),
+      );
+      final added = await _busy(context, 'Importing…', importer.apply(flo));
+      messenger.showSnackBar(SnackBar(
+        content: Text(added == 0 ? 'Nothing new to add: it was already here' : 'Imported from Flo: $added items added'),
       ));
     } on FormatException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));

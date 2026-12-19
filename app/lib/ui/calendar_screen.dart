@@ -96,11 +96,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       children: [
         Row(
           children: [
-            IconButton(
-              tooltip: 'Previous month',
-              icon: const Icon(Icons.chevron_left),
-              onPressed: () => _goMonths(-1),
-            ),
+            IconButton(tooltip: 'Previous month', icon: const Icon(Icons.chevron_left), onPressed: () => _goMonths(-1)),
             Expanded(
               child: Center(
                 child: Semantics(
@@ -128,39 +124,39 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ),
             if (month != today.firstOfMonth || (_selected != null && _selected != today))
               TextButton(onPressed: () => _goToday(today), child: const Text('Today')),
-            IconButton(
-              tooltip: 'Next month',
-              icon: const Icon(Icons.chevron_right),
-              onPressed: () => _goMonths(1),
-            ),
+            IconButton(tooltip: 'Next month', icon: const Icon(Icons.chevron_right), onPressed: () => _goMonths(1)),
           ],
         ),
         Row(
           children: [
             for (final w in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
-              Expanded(child: Text(w, textAlign: TextAlign.center, style: text.labelMedium)),
+              Expanded(
+                child: Text(w, textAlign: TextAlign.center, style: text.labelMedium),
+              ),
           ],
         ),
         const SizedBox(height: 4),
-        LayoutBuilder(builder: (context, box) {
-          // Six rows always fit, so the page height never jumps.
-          final cell = box.maxWidth / 7;
-          return SizedBox(
-            height: cell * 6,
-            child: PageView.builder(
-              controller: _pages,
-              onPageChanged: (p) => setState(() => _page = p),
-              itemBuilder: (context, page) => _MonthGrid(
-                month: _monthAt(page),
-                today: today,
-                selected: _editing ? null : selected,
-                cell: cell,
-                editing: _editing,
-                onTap: (d) => _tapDay(d, today),
+        LayoutBuilder(
+          builder: (context, box) {
+            // Six rows always fit, so the page height never jumps.
+            final cell = box.maxWidth / 7;
+            return SizedBox(
+              height: cell * 6,
+              child: PageView.builder(
+                controller: _pages,
+                onPageChanged: (p) => setState(() => _page = p),
+                itemBuilder: (context, page) => _MonthGrid(
+                  month: _monthAt(page),
+                  today: today,
+                  selected: _editing ? null : selected,
+                  cell: cell,
+                  editing: _editing,
+                  onTap: (d) => _tapDay(d, today),
+                ),
               ),
-            ),
-          );
-        }),
+            );
+          },
+        ),
         const SizedBox(height: LdSpace.sm),
         AnimatedSwitcher(
           duration: LdMotion.of(context, LdMotion.medium),
@@ -179,10 +175,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ),
                 ),
         ),
-        if (!_editing) ...[
-          const SizedBox(height: LdSpace.sm),
-          _DayPanel(day: selected, today: today),
-        ],
+        if (!_editing) ...[const SizedBox(height: LdSpace.sm), _DayPanel(day: selected, today: today)],
         const SizedBox(height: LdSpace.lg),
         Divider(color: scheme.outlineVariant),
         const SizedBox(height: LdSpace.sm),
@@ -221,43 +214,46 @@ class _MonthGrid extends ConsumerWidget {
       children: [
         for (var i = 0; i < lead; i++) SizedBox.square(dimension: cell),
         for (var i = 0; i < month.daysInMonth; i++)
-          Builder(builder: (context) {
-            final d = month.addDays(i);
-            final kind = dayKindOf(d, periods, prediction);
-            final hasLog = logged.contains(d.epochDay);
-            final future = d.isAfter(today);
-            final k = dayKindLabel(kind);
-            return SizedBox.square(
-              dimension: cell,
-              child: Semantics(
-                // In edit mode future days can't be marked, so they aren't buttons.
-                button: !(editing && future),
-                selected: d == selected,
-                label: '${formatLong(d)}${k.isEmpty ? '' : ', $k'}'
-                    '${hasLog ? ', has entries' : ''}${d == today ? ', today' : ''}',
-                hint: editing && !future ? 'Double tap to mark or unmark as a period day' : null,
-                excludeSemantics: true,
-                child: PressScale(
-                  scale: 0.9,
-                  child: InkResponse(
-                    radius: cell / 2,
-                    onTap: () => onTap(d),
-                    child: Center(
-                      child: DayMark(
-                        kind: kind,
-                        label: '${d.day}',
-                        isToday: d == today,
-                        hasLog: hasLog,
-                        dimmed: future,
-                        selected: d == selected,
-                        size: markSize,
+          Builder(
+            builder: (context) {
+              final d = month.addDays(i);
+              final kind = dayKindOf(d, periods, prediction);
+              final hasLog = logged.contains(d.epochDay);
+              final future = d.isAfter(today);
+              final k = dayKindLabel(kind);
+              return SizedBox.square(
+                dimension: cell,
+                child: Semantics(
+                  // In edit mode future days can't be marked, so they aren't buttons.
+                  button: !(editing && future),
+                  selected: d == selected,
+                  label:
+                      '${formatLong(d)}${k.isEmpty ? '' : ', $k'}'
+                      '${hasLog ? ', has entries' : ''}${d == today ? ', today' : ''}',
+                  hint: editing && !future ? 'Double tap to mark or unmark as a period day' : null,
+                  excludeSemantics: true,
+                  child: PressScale(
+                    scale: 0.9,
+                    child: InkResponse(
+                      radius: cell / 2,
+                      onTap: () => onTap(d),
+                      child: Center(
+                        child: DayMark(
+                          kind: kind,
+                          label: '${d.day}',
+                          isToday: d == today,
+                          hasLog: hasLog,
+                          dimmed: future,
+                          selected: d == selected,
+                          size: markSize,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            );
-          }),
+              );
+            },
+          ),
       ],
     );
   }
@@ -330,6 +326,13 @@ class _DayPanel extends ConsumerWidget {
     return AnimatedSwitcher(
       duration: LdMotion.of(context, LdMotion.medium),
       transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
+      // The default layout centres the card at its content's width; keep it
+      // full width, lined up with the grid above.
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topLeft,
+        fit: StackFit.passthrough,
+        children: [...previous, ?current],
+      ),
       child: Card.outlined(
         key: ValueKey(day),
         margin: EdgeInsets.zero,
@@ -338,14 +341,20 @@ class _DayPanel extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(day == today ? 'Today' : formatLong(day), style: LdType.title(scheme.onSurface).copyWith(fontSize: 18)),
+              Text(
+                day == today ? 'Today' : formatLong(day),
+                style: LdType.title(scheme.onSurface).copyWith(fontSize: 18),
+              ),
               if (status.isNotEmpty) ...[
                 const SizedBox(height: LdSpace.xs),
                 Text(status, style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 14)),
               ],
               const SizedBox(height: LdSpace.md),
               if (future)
-                Text('Future days show estimates only.', style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 14))
+                Text(
+                  'Future days show estimates only.',
+                  style: LdType.body(scheme.onSurfaceVariant).copyWith(fontSize: 14),
+                )
               else if (log == null)
                 const SizedBox(height: 20)
               else if (entries.isEmpty && note.isEmpty)
@@ -403,13 +412,15 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget item(DayKind kind, String label, {bool today = false, bool log = false}) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ExcludeSemantics(child: DayMark(kind: kind, label: '', isToday: today, hasLog: log, size: 22)),
-            const SizedBox(width: 6),
-            Text(label),
-          ],
-        );
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: DayMark(kind: kind, label: '', isToday: today, hasLog: log, size: 22),
+        ),
+        const SizedBox(width: 6),
+        Text(label),
+      ],
+    );
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 16,
@@ -417,10 +428,7 @@ class _Legend extends StatelessWidget {
       children: [
         item(DayKind.period, 'Period'),
         item(DayKind.predictedPeriod, 'Predicted'),
-        if (fertility) ...[
-          item(DayKind.fertile, 'Fertile'),
-          item(DayKind.ovulation, 'Ovulation'),
-        ],
+        if (fertility) ...[item(DayKind.fertile, 'Fertile'), item(DayKind.ovulation, 'Ovulation')],
         item(DayKind.none, 'Logged', log: true),
         item(DayKind.none, 'Today', today: true),
       ],
@@ -464,7 +472,9 @@ class _MonthPickerState extends ConsumerState<_MonthPicker> {
                   onPressed: () => setState(() => _year--),
                   icon: const Icon(Icons.chevron_left),
                 ),
-                Expanded(child: Text('$_year', textAlign: TextAlign.center, style: text.titleLarge)),
+                Expanded(
+                  child: Text('$_year', textAlign: TextAlign.center, style: text.titleLarge),
+                ),
                 IconButton(
                   tooltip: 'Next year',
                   onPressed: _year >= widget.today.year + 1 ? null : () => setState(() => _year++),
@@ -482,46 +492,52 @@ class _MonthPickerState extends ConsumerState<_MonthPicker> {
               crossAxisSpacing: LdSpace.sm,
               children: [
                 for (var m = 1; m <= 12; m++)
-                  Builder(builder: (context) {
-                    final date = LocalDate(_year, m, 1);
-                    final isShown = date == widget.shown.firstOfMonth;
-                    final isThisMonth = date == widget.today.firstOfMonth;
-                    final hasPeriod = withPeriod.contains(_year * 12 + m);
-                    final name = DateFormat.MMM().format(date.toDateTime());
-                    return Semantics(
-                      selected: isShown,
-                      label: '${DateFormat.MMMM().format(date.toDateTime())} $_year'
-                          '${hasPeriod ? ', period recorded' : ''}${isThisMonth ? ', this month' : ''}',
-                      excludeSemantics: true,
-                      button: true,
-                      child: Material(
-                        color: isShown ? scheme.primaryContainer : Colors.transparent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(LdRadius.chip),
-                          side: isThisMonth ? BorderSide(color: scheme.primary, width: 1.5) : BorderSide.none,
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(LdRadius.chip),
-                          onTap: () => Navigator.pop(context, date),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(name, style: text.titleSmall?.copyWith(color: isShown ? scheme.onPrimaryContainer : null)),
-                              const SizedBox(height: 3),
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: hasPeriod ? LdColors.period : Colors.transparent,
+                  Builder(
+                    builder: (context) {
+                      final date = LocalDate(_year, m, 1);
+                      final isShown = date == widget.shown.firstOfMonth;
+                      final isThisMonth = date == widget.today.firstOfMonth;
+                      final hasPeriod = withPeriod.contains(_year * 12 + m);
+                      final name = DateFormat.MMM().format(date.toDateTime());
+                      return Semantics(
+                        selected: isShown,
+                        label:
+                            '${DateFormat.MMMM().format(date.toDateTime())} $_year'
+                            '${hasPeriod ? ', period recorded' : ''}${isThisMonth ? ', this month' : ''}',
+                        excludeSemantics: true,
+                        button: true,
+                        child: Material(
+                          color: isShown ? scheme.primaryContainer : Colors.transparent,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(LdRadius.chip),
+                            side: isThisMonth ? BorderSide(color: scheme.primary, width: 1.5) : BorderSide.none,
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(LdRadius.chip),
+                            onTap: () => Navigator.pop(context, date),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  name,
+                                  style: text.titleSmall?.copyWith(color: isShown ? scheme.onPrimaryContainer : null),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 3),
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: hasPeriod ? LdColors.period : Colors.transparent,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  }),
+                      );
+                    },
+                  ),
               ],
             ),
           ],
