@@ -13,7 +13,7 @@ import 'transport.dart';
 
 /// Sign-in plus a transport: what the sync screen needs from a server.
 abstract class SyncBackend {
-  Future<void> sendCode(String email);
+  Future<void> sendCode(String email, {String inviteCode = ''});
   Future<void> verifyCode(String email, String code);
   Future<bool> get signedIn;
   Future<void> signOut();
@@ -30,7 +30,8 @@ class SupabaseBackend implements SyncBackend {
   late final SyncTransport transport;
 
   @override
-  Future<void> sendCode(String email) => auth.sendCode(email);
+  Future<void> sendCode(String email, {String inviteCode = ''}) =>
+      auth.sendCode(email, inviteCode: inviteCode);
   @override
   Future<void> verifyCode(String email, String code) => auth.verifyCode(email, code);
 

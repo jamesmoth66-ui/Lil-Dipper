@@ -68,6 +68,8 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       _say('An account already exists for this email. Add this device to it instead.');
     } on NoAccountException {
       _say('No sync account exists yet. Set it up on your first device.');
+    } on InviteCodeException {
+      _say("That invite code isn't right. New accounts need the code you were given.");
     } on SyncHttpException catch (e) {
       _say(e.message);
     } on SignedOutException {
@@ -81,7 +83,11 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
   }
 
   void _say(String text) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    if (!mounted) return;
+    // A new message replaces the last one instead of queueing behind it.
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
   void _startPolling() {
@@ -247,12 +253,14 @@ class _SignIn extends ConsumerStatefulWidget {
 class _SignInState extends ConsumerState<_SignIn> {
   final _email = TextEditingController();
   final _code = TextEditingController();
+  final _invite = TextEditingController();
   bool _sent = false;
 
   @override
   void dispose() {
     _email.dispose();
     _code.dispose();
+    _invite.dispose();
     super.dispose();
   }
 
@@ -265,8 +273,8 @@ class _SignInState extends ConsumerState<_SignIn> {
         const _Explainer(
           icon: Icons.mail_outline,
           title: 'Sign in with your email',
-          body: 'Sync is invite-only for now. Use the email address you were invited with; '
-              'we will send you a 6-digit code. Your email is the only thing the server can read.',
+          body: 'Enter your email and, the first time, the invite code you were given. '
+              'We will send you a 6-digit code. Your email is the only thing the server can read.',
         ),
         const SizedBox(height: 16),
         TextField(
@@ -276,6 +284,17 @@ class _SignInState extends ConsumerState<_SignIn> {
           autofillHints: const [AutofillHints.email],
           decoration: const InputDecoration(labelText: 'Email'),
         ),
+        if (!_sent)
+          TextField(
+            controller: _invite,
+            autocorrect: false,
+            enableSuggestions: false,
+            textCapitalization: TextCapitalization.none,
+            decoration: const InputDecoration(
+              labelText: 'Invite code',
+              helperText: 'Only needed the first time',
+            ),
+          ),
         if (_sent)
           TextField(
             controller: _code,
@@ -288,7 +307,7 @@ class _SignInState extends ConsumerState<_SignIn> {
         FilledButton(
           onPressed: () => widget.run(() async {
             if (!_sent) {
-              await backend.sendCode(_email.text);
+              await backend.sendCode(_email.text, inviteCode: _invite.text);
               setState(() => _sent = true);
             } else {
               await backend.verifyCode(_email.text, _code.text);

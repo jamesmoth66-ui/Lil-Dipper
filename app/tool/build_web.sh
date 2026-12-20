@@ -20,7 +20,7 @@ for k in SUPABASE_URL SUPABASE_ANON_KEY WEB_PUSH_PUBLIC_KEY; do
 done
 
 # --no-web-resources-cdn: serve CanvasKit from our own domain, not Google's CDN.
-flutter build web --release --no-web-resources-cdn "${DEFINES[@]}"
+flutter build web --release --no-web-resources-cdn --no-wasm-dry-run "${DEFINES[@]}"
 
 cat > build/web/_headers <<HEADERS
 /*

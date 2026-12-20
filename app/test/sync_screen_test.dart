@@ -23,8 +23,13 @@ class FakeBackend implements SyncBackend {
   /// When set, sendCode waits for it, like a real network call, so a test can
   /// look at the screen while the request is still in flight.
   Completer<void>? holdSendCode;
+  String? lastInviteCode;
   @override
-  Future<void> sendCode(String email) async => holdSendCode?.future;
+  Future<void> sendCode(String email, {String inviteCode = ''}) async {
+    lastInviteCode = inviteCode;
+    if (inviteCode == 'wrong') throw const InviteCodeException();
+    await holdSendCode?.future;
+  }
   @override
   Future<void> verifyCode(String email, String code) async {
     if (code != '123456') throw SyncHttpException(400, 'Invalid or expired code');
@@ -75,7 +80,15 @@ void main() {
     await step();
     expect(find.text('Sign in with your email'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'friend@example.com');
+    expect(find.text('Invite code'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'friend@example.com');
+    await tester.enterText(find.byType(TextField).last, 'wrong');
+    await tester.tap(find.text('Send code'));
+    await step();
+    expect(find.textContaining("invite code isn't right"), findsOneWidget);
+    expect(find.text('6-digit code'), findsNothing);
+
+    await tester.enterText(find.byType(TextField).last, 'J.Test');
     backend.holdSendCode = Completer<void>();
     await tester.tap(find.text('Send code'));
     await tester.pump(); // a frame while the request is in flight (progress bar shown)
@@ -85,6 +98,8 @@ void main() {
     // The form must survive the busy frame: email kept, code field shown.
     expect(find.text('friend@example.com'), findsOneWidget);
     expect(find.text('6-digit code'), findsOneWidget);
+    expect(find.text('Invite code'), findsNothing);
+    expect(backend.lastInviteCode, 'J.Test');
     await tester.enterText(find.byType(TextField).last, '000000');
     await tester.tap(find.text('Sign in'));
     await step();

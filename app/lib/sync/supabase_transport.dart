@@ -33,9 +33,14 @@ class SignedOutException implements Exception {
   const SignedOutException();
 }
 
+/// The server refused a new account: no invite code, or a wrong one.
+class InviteCodeException implements Exception {
+  const InviteCodeException();
+}
+
 /// Email one-time-code sign-in against Supabase Auth (GoTrue REST API).
-/// Accounts are invite-only: sign-up is disabled on the project and
-/// `create_user` is false here, so only invited addresses get a code.
+/// New accounts need the shared invite code: a trigger on the server
+/// (`supabase/migrations/*_invite_code.sql`) refuses sign-ups without it.
 class SupabaseAuth {
   SupabaseAuth(this.config, this.secrets, {http.Client? client, DateTime Function()? now})
       : _http = client ?? http.Client(),
@@ -64,8 +69,24 @@ class SupabaseAuth {
     return decoded;
   }
 
-  /// Emails a 6-digit code to an invited address.
-  Future<void> sendCode(String email) => _post('otp', {'email': email.trim(), 'create_user': false});
+  /// Emails a 6-digit code. [inviteCode] is only checked when the address
+  /// has no account yet.
+  Future<void> sendCode(String email, {String inviteCode = ''}) async {
+    try {
+      await _post('otp', {
+        'email': email.trim(),
+        'create_user': true,
+        if (inviteCode.trim().isNotEmpty) 'data': {'invite_code': inviteCode.trim()},
+      });
+    } on SyncHttpException catch (e) {
+      // The server's trigger refuses a missing or wrong code.
+      if (e.message.contains('invite code required')) throw const InviteCodeException();
+      if (e.message.contains('not authorized')) {
+        throw SyncHttpException(e.status, "The sync server can't email this address yet.");
+      }
+      rethrow;
+    }
+  }
 
   Future<void> verifyCode(String email, String code) async =>
       _store(await _post('verify', {'type': 'email', 'email': email.trim(), 'token': code.trim()}));

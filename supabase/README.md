@@ -21,14 +21,21 @@ In the dashboard, open **SQL Editor** and run [`migrations/20261211000000_sync.s
 
 Check that **Table Editor** shows `devices`, `wrapped_keys` and `records`, each with "RLS enabled".
 
-## 3. Make sign-in invite-only
+## 3. Sign-in with a shared invite code
+
+New accounts need an invite code you choose and share. The code is kept only in your database, never in this repository or the app.
 
 1. **Authentication → Sign In / Providers → Email:**
    - Turn on **Email** and "Confirm email".
    - Set the **OTP length to 6**.
-2. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up".
-3. **Authentication → Users → Invite user:** add each friend's email.
-4. **Authentication → Email Templates → Magic Link:** make sure the template shows the code (`{{ .Token }}`). The app asks for the 6-digit code, not a link.
+2. **SQL Editor:** run [`migrations/20261220000000_invite_code.sql`](migrations/20261220000000_invite_code.sql), then add your code:
+   `insert into private.invite_codes (code) values (lower('YOUR-CODE'));`
+   Only after that:
+3. **Authentication → Sign In / Providers:** turn **on** "Allow new users to sign up". The trigger refuses any new account without the code.
+4. **Authentication → Email Templates → Magic Link** and **Confirm signup:** make sure both show the code (`{{ .Token }}`). The app asks for the 6-digit code, not a link.
+5. **Authentication → Emails → SMTP Settings:** set up a custom SMTP sender. Supabase's built-in sender only emails members of your Supabase team, so nobody else would get a code.
+
+To change the code: `delete from private.invite_codes; insert into private.invite_codes (code) values (lower('NEW-CODE'));` Existing accounts keep working.
 
 ## 4. Build the app with the server address
 

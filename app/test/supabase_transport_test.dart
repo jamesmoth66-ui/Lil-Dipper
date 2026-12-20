@@ -38,13 +38,29 @@ void main() {
     now = DateTime(2026, 12, 11, 12);
   });
 
-  test('email code sign-in is invite-only and stores only the refresh token', () async {
+  test('a new account sends the invite code; a refused one says so', () async {
+    var refuse = false;
+    final client = server((r) => refuse
+        ? json({'code': 'P0001', 'message': 'invite code required'}, 500) // as the live server answers
+        : json({}));
+    final auth = SupabaseAuth(config, secrets, client: client, now: () => now);
+    await auth.sendCode('new@example.com', inviteCode: ' J.Test ');
+    expect(jsonDecode(requests[0].body), {
+      'email': 'new@example.com',
+      'create_user': true,
+      'data': {'invite_code': 'J.Test'},
+    });
+    refuse = true;
+    await expectLater(auth.sendCode('new@example.com', inviteCode: 'nope'), throwsA(isA<InviteCodeException>()));
+  });
+
+  test('email code sign-in stores only the refresh token', () async {
     final client = server((r) => r.url.path.endsWith('/verify') ? json(session('a1')) : json({}));
     final auth = SupabaseAuth(config, secrets, client: client, now: () => now);
     await auth.sendCode(' friend@example.com ');
     await auth.verifyCode('friend@example.com', '123456');
 
-    expect(jsonDecode(requests[0].body), {'email': 'friend@example.com', 'create_user': false});
+    expect(jsonDecode(requests[0].body), {'email': 'friend@example.com', 'create_user': true});
     expect(requests[0].headers['apikey'], 'anon-key');
     expect(jsonDecode(requests[1].body), {'type': 'email', 'email': 'friend@example.com', 'token': '123456'});
     expect(auth.userId, 'user-uuid');
