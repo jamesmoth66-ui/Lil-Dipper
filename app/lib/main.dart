@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'data/app_db.dart' show DatabaseLockedException, EncryptionUnavailableException;
 import 'data/local_reset.dart';
 import 'data/providers.dart';
+import 'data/repositories.dart' show Appearance;
 import 'sync/sync_providers.dart';
 import 'ui/design/app_frame.dart';
 import 'ui/design/motion.dart';
@@ -23,16 +24,22 @@ void main() {
 /// Lets the wide-screen frame dim its margins with dialogs and sheets.
 final _modals = ModalWatch();
 
-class LilDipperApp extends StatelessWidget {
+class LilDipperApp extends ConsumerWidget {
   const LilDipperApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appearance = ref.watch(settingsProvider).value?.appearance ?? Appearance.system;
     return MaterialApp(
       title: 'Lil Dipper',
       debugShowCheckedModeBanner: false,
       theme: ldTheme(Brightness.light),
       darkTheme: ldTheme(Brightness.dark),
+      themeMode: switch (appearance) {
+        Appearance.system => ThemeMode.system,
+        Appearance.light => ThemeMode.light,
+        Appearance.dark => ThemeMode.dark,
+      },
       // On wide screens (desktop web, tablets) keep the phone-shaped column
       // centred instead of stretching the willow and lists edge to edge.
       navigatorObservers: [_modals],

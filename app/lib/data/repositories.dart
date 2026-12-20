@@ -264,6 +264,9 @@ class EntryRepository {
 
 enum Goal { track, conceive, avoid }
 
+/// Light or dark colours, or follow the phone's own setting.
+enum Appearance { system, light, dark }
+
 class AppSettings {
   const AppSettings(this._map);
   final Map<String, String> _map;
@@ -272,6 +275,9 @@ class AppSettings {
   int get cycleLength => int.tryParse(_map['cycle_length'] ?? '') ?? 28;
   int get periodLength => int.tryParse(_map['period_length'] ?? '') ?? 5;
   Goal get goal => Goal.values.asNameMap()[_map['goal']] ?? Goal.track;
+
+  /// Per device: a phone can stay dark while a tablet is light.
+  Appearance get appearance => Appearance.values.asNameMap()[_map['device_appearance']] ?? Appearance.system;
 
   bool _flag(String key) => _map[key] == 'true';
 
@@ -372,7 +378,7 @@ class SettingsRepository {
   Future<void> remove(Iterable<String> keys) => (_db.delete(_db.settings)..where((t) => t.key.isIn(keys))).go();
 
   /// Setting keys that stay on this device: never synced or exported.
-  static bool isDeviceOnly(String key) => key.startsWith('lock_');
+  static bool isDeviceOnly(String key) => key.startsWith('lock_') || key.startsWith('device_');
 
   Future<void> setAll(Map<String, String> values) => _db.transaction(() async {
     for (final e in values.entries) {

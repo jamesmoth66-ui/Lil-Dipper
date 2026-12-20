@@ -29,6 +29,12 @@ const _goalLabels = {
   Goal.avoid: 'Avoid pregnancy',
 };
 
+const _appearanceLabels = {
+  Appearance.system: 'Match my phone',
+  Appearance.light: 'Light',
+  Appearance.dark: 'Dark',
+};
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -240,6 +246,28 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => pickTime('remind_log_time', s.remindLogTime),
           ),
 
+        header('Display'),
+        ListTile(
+          title: const Text('Appearance'),
+          subtitle: Text(_appearanceLabels[s.appearance]!),
+          onTap: () async {
+            final a = await showDialog<Appearance>(
+              context: context,
+              builder: (context) => SimpleDialog(
+                title: const Text('Appearance'),
+                children: [
+                  for (final e in _appearanceLabels.entries)
+                    ListTile(
+                      title: Text(e.value),
+                      leading: Icon(e.key == s.appearance ? Icons.check : null),
+                      onTap: () => Navigator.pop(context, e.key),
+                    ),
+                ],
+              ),
+            );
+            if (a != null) await repo().setAll({'device_appearance': a.name});
+          },
+        ),
         header('Privacy'),
         SwitchListTile(
           title: const Text('App lock'),

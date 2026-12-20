@@ -9,10 +9,11 @@ import 'package:material_ui/material_ui.dart';
 
 // Drift deadlocks under the widget-test fake clock, so these tests stub the
 // stream providers. Real database behaviour is in repositories_test.dart.
-Widget app({required bool onboarded}) => ProviderScope(
+Widget app({required bool onboarded, Map<String, String> settings = const {}, Brightness phone = Brightness.light}) =>
+    ProviderScope(
       overrides: [
         settingsProvider.overrideWith(
-          (ref) => Stream.value(AppSettings({'onboarded': '$onboarded'})),
+          (ref) => Stream.value(AppSettings({'onboarded': '$onboarded', ...settings})),
         ),
         periodsProvider.overrideWith((ref) => Stream.value(const [])),
         positiveLhDaysProvider.overrideWith((ref) => Stream.value(const [])),
@@ -23,7 +24,10 @@ Widget app({required bool onboarded}) => ProviderScope(
         recentLogsProvider.overrideWith((ref) => Stream.value(const {})),
       ],
       // Reduced motion stops the willow's ticker so tests can settle.
-      child: const MediaQuery(data: MediaQueryData(disableAnimations: true), child: LilDipperApp()),
+      child: MediaQuery(
+        data: MediaQueryData(disableAnimations: true, platformBrightness: phone),
+        child: const LilDipperApp(),
+      ),
     );
 
 void main() {
@@ -53,7 +57,32 @@ void main() {
     await tester.scrollUntilVisible(find.text('App lock'), 300);
     expect(find.text('App lock'), findsOneWidget);
   });
+
+  testWidgets('Appearance follows the phone unless set', (tester) async {
+    await tester.pumpWidget(app(onboarded: true, phone: Brightness.dark));
+    await tester.pumpAndSettle();
+    expect(shown(tester), Brightness.dark);
+
+    await tester.pumpWidget(const SizedBox()); // a fresh ProviderScope for new settings
+    await tester.pumpWidget(app(onboarded: true, phone: Brightness.dark, settings: {'device_appearance': 'light'}));
+    await tester.pumpAndSettle();
+    expect(shown(tester), Brightness.light);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app(onboarded: true, settings: {'device_appearance': 'dark'}));
+    await tester.pumpAndSettle();
+    expect(shown(tester), Brightness.dark);
+  });
+
+  test('Appearance is kept per device, never synced or backed up', () {
+    expect(SettingsRepository.isDeviceOnly('device_appearance'), isTrue);
+    expect(SettingsRepository.isDeviceOnly('goal'), isFalse);
+    expect(const AppSettings({}).appearance, Appearance.system);
+    expect(const AppSettings({'device_appearance': 'nonsense'}).appearance, Appearance.system);
+  });
 }
+
+Brightness shown(WidgetTester tester) => Theme.of(tester.element(find.text('Today').last)).brightness;
 
 class _NoReminders extends ReminderService {
   @override
