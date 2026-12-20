@@ -5,12 +5,16 @@ import 'package:material_ui/material_ui.dart';
 class LdColors {
   LdColors._();
 
-  // Core botanical palette.
-  static const deepBotanical = Color(0xFF1F3A2E);
-  static const sage = Color(0xFF8FA98A);
-  static const moss = Color(0xFF6E7F4E);
+  // Core earth palette: light greens and terracottas on warm cream.
+  static const deepBotanical = Color(0xFF46703F); // primary green, 5:1 on cream
+  static const sage = Color(0xFFA8C49A); // light green
+  static const sageSoft = Color(0xFFDDE9D3);
+  static const moss = Color(0xFF6F8F55);
+  static const terracotta = Color(0xFFA9532F); // 4.6:1 on cream
+  static const terracottaLight = Color(0xFFE6A585);
+  static const terracottaSoft = Color(0xFFF4DCCB);
   static const bark = Color(0xFF5B4636);
-  static const cream = Color(0xFFF5F0E6);
+  static const cream = Color(0xFFF6F0E4);
   static const riverSlate = Color(0xFF4F6670);
   static const amber = Color(0xFFC08A3E);
   static const lavender = Color(0xFF9A8FB5);
@@ -27,7 +31,7 @@ class LdColors {
 
   // Surfaces.
   static const surfaceLight = cream;
-  static const surfaceDark = Color(0xFF151B17);
+  static const surfaceDark = Color(0xFF1A1B16);
   static const inkLight = Color(0xFF22261F);
   static const inkDark = Color(0xFFEDE8DC);
 }
@@ -83,7 +87,14 @@ ThemeData ldTheme(Brightness b) {
     seedColor: LdColors.sage,
     brightness: b,
     surface: dark ? LdColors.surfaceDark : LdColors.surfaceLight,
-    primary: dark ? const Color(0xFFA9C4A2) : LdColors.deepBotanical,
+    primary: dark ? const Color(0xFFB4D1A6) : LdColors.deepBotanical,
+    primaryContainer: dark ? const Color(0xFF34502F) : LdColors.sageSoft,
+    onPrimaryContainer: dark ? const Color(0xFFDDE9D3) : const Color(0xFF1E3A1B),
+    secondary: dark ? LdColors.terracottaLight : LdColors.terracotta,
+    onSecondary: dark ? const Color(0xFF3D1A0B) : Colors.white,
+    secondaryContainer: dark ? const Color(0xFF6B3420) : LdColors.terracottaSoft,
+    onSecondaryContainer: dark ? const Color(0xFFF4DCCB) : const Color(0xFF5A2A14),
+    tertiary: dark ? LdColors.terracottaLight : LdColors.terracotta,
   );
   final base = ThemeData(colorScheme: scheme, useMaterial3: true);
   final ink = scheme.onSurface;

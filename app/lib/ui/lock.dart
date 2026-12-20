@@ -84,8 +84,8 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
         content,
         if (_covered)
           const ColoredBox(
-            color: Color(0xFF1F3A2E),
-            child: Center(child: Icon(Icons.lock_outline, color: Color(0xFFF5F0E6), size: 48)),
+            color: Color(0xFF46703F),
+            child: Center(child: Icon(Icons.lock_outline, color: Color(0xFFF6F0E4), size: 48)),
           ),
       ],
     );

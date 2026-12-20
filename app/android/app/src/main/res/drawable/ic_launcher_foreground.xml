@@ -1,23 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lil Dipper icon: a droplet with three small stars. Original artwork. -->
+<!-- Lil Dipper icon: an electric-blue crescent moon with three small stars. Original artwork.
+     Web icons are rendered from the same shapes by tool/render_icon_test.dart. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M50,30 C50,30 35,49 35,62 A15,15 0 0 0 65,62 C65,49 50,30 50,30 Z" />
+        android:fillColor="#3D8BFF"
+        android:pathData="M45.09,34.19 A22,22 0 1,0 68.42,64.18 A19,19 0 0,1 45.09,34.19 Z" />
     <path
         android:fillColor="#FFFFFF"
-        android:fillAlpha="0.9"
-        android:pathData="M70,35 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+        android:fillAlpha="0.95"
+        android:pathData="M74,31 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
     <path
         android:fillColor="#FFFFFF"
-        android:fillAlpha="0.75"
-        android:pathData="M77,45 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+        android:fillAlpha="0.8"
+        android:pathData="M82,42 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0" />
     <path
         android:fillColor="#FFFFFF"
-        android:fillAlpha="0.6"
-        android:pathData="M75,56 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0" />
+        android:fillAlpha="0.65"
+        android:pathData="M80,54 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0" />
 </vector>
